@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "696febec239f4be4f055538cb27a0d22",
+    "content-hash": "f9140fd79931b322fec7fa95c71755a1",
     "packages": [
         {
             "name": "fastvolt/markdown",
@@ -66,16 +66,16 @@
         },
         {
             "name": "guibranco/pancake",
-            "version": "v1.13.1",
+            "version": "v1.13.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guibranco/pancake.git",
-                "reference": "9394eee3394d8cf79dda5b9e02dabd99c3af7b22"
+                "reference": "88a8214fb3ceb22fe2d3f3ddf58fbbeb54668941"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guibranco/pancake/zipball/9394eee3394d8cf79dda5b9e02dabd99c3af7b22",
-                "reference": "9394eee3394d8cf79dda5b9e02dabd99c3af7b22",
+                "url": "https://api.github.com/repos/guibranco/pancake/zipball/88a8214fb3ceb22fe2d3f3ddf58fbbeb54668941",
+                "reference": "88a8214fb3ceb22fe2d3f3ddf58fbbeb54668941",
                 "shasum": ""
             },
             "require": {
@@ -107,9 +107,9 @@
             "description": "The Pancake project, a toolkit for PHP projects",
             "support": {
                 "issues": "https://github.com/guibranco/pancake/issues",
-                "source": "https://github.com/guibranco/pancake/tree/v1.13.1"
+                "source": "https://github.com/guibranco/pancake/tree/v1.13.2"
             },
-            "time": "2026-11-25T00:07:51+00:00"
+            "time": "2026-11-27T15:02:33+00:00"
         },
         {
             "name": "paragonie/constant_time_encoding",

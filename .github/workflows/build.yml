@@ -298,7 +298,7 @@ jobs:
       
       - name: 🔐 Acquire WireGuard connection lock
         if: github.actor != 'dependabot[bot]'
-        uses: guibranco/github-artifact-lock-action@6d965a4d06be6a2a8e0aa5583745696c5f23ab46 # v3.0.24
+        uses: guibranco/github-artifact-lock-action@6716aed73b6f9637a4da1a502a791f6b2e4afe22 # v3.0.26
         with:
           lock-name: wireguard-connection
 

@@ -53,8 +53,12 @@ export function isActiveCss(css) {
 export function sanitiseSvg(text) {
   const doc = new DOMParser().parseFromString(text, "image/svg+xml");
   const root = doc.documentElement;
+  if (!root) {
+    return null;
+  }
+
   if (
-    root?.namespaceURI !== SVG_NS ||
+    root.namespaceURI !== SVG_NS ||
     root.localName !== "svg" ||
     doc.getElementsByTagName("parsererror").length
   ) {
@@ -169,6 +173,7 @@ export class GitHubApiProxyMap {
     container.setAttribute("aria-busy", "true");
 
     try {
+      // eslint-disable-next-line compat/compat
       const response = await fetch(url, {
         credentials: "same-origin",
         headers: { Accept: "image/svg+xml" },

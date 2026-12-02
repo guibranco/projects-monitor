@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 class SvgSafetyTest extends TestCase
 {
 
+
     /**
      * A flow map shaped like the proxy's output (styles, titles, ribbons,
      * animated dots) is accepted.

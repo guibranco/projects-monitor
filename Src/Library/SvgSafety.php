@@ -18,17 +18,17 @@ class SvgSafety
      * runs script, embeds other documents or links elsewhere.
      */
     private const UNSAFE_ELEMENTS = [
-                                         'script',
-                                         'foreignobject',
-                                         'iframe',
-                                         'object',
-                                         'embed',
-                                         'a',
-                                         'use',
-                                         'image',
-                                         'handler',
-                                         'listener',
-                                        ];
+                                     'script',
+                                     'foreignobject',
+                                     'iframe',
+                                     'object',
+                                     'embed',
+                                     'a',
+                                     'use',
+                                     'image',
+                                     'handler',
+                                     'listener',
+                                    ];
 
 
     /**

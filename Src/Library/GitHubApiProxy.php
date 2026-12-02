@@ -112,4 +112,66 @@ class GitHubApiProxy extends BearerTokenApiClient
     }//end getDashboard()
 
 
+    /**
+     * The proxy's flow map for a range: an SVG flow diagram of calling host →
+     * user agent → GitHub endpoint, drawn by the proxy (GET /api/v1/map.svg)
+     * without a background so the dashboard's own surface shows through.
+     *
+     * @param GitHubApiProxyRange $range Time range.
+     * @param string              $theme "light" or "dark" (anything else is "dark", the dashboard default).
+     *
+     * @return string The SVG document.
+     *
+     * @throws RequestException When the call fails or the answer is not an SVG.
+     */
+    public function getFlowMap(GitHubApiProxyRange $range, string $theme): string
+    {
+        if ($theme !== 'light') {
+            $theme = 'dark';
+        }
+
+        $endpoint = 'api/v1/map.svg?period='.$range->period().'&theme='.$theme.'&transparent=true';
+
+        $headers = [];
+        foreach ($this->headers as $header) {
+            if (stripos($header, 'Accept:') !== 0) {
+                $headers[] = $header;
+            }
+        }
+
+        $headers[] = 'Accept: image/svg+xml';
+
+        $response = $this->request->get($this->apiUrl.$endpoint, $headers);
+        $status   = $response->getStatusCode();
+        $body     = (string) $response->getBody();
+
+        if ($status !== 200) {
+            $error = $body;
+            if ($status === -1) {
+                $error = $response->getMessage();
+            }
+
+            throw new RequestException(
+                'Request to '.$this->serviceName().' failed: GET '.$endpoint.' ('.$status.'): '.$error
+            );
+        }
+
+        if (preg_match('/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/', $body) !== 1) {
+            throw new RequestException(
+                'GitHub API proxy flow map is not an SVG document: GET '.$endpoint
+            );
+        }
+
+        $problem = (new SvgSafety())->refusalReason($body);
+        if ($problem !== null) {
+            throw new RequestException(
+                'GitHub API proxy flow map refused ('.$problem.'): GET '.$endpoint
+            );
+        }
+
+        return $body;
+
+    }//end getFlowMap()
+
+
 }//end class

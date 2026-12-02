@@ -170,6 +170,14 @@ require_once "partials/dashboard-head.php";
                <div id="github_api_proxy_timeline"></div>
             </div>
          </div>
+         <div class="full-width-section" data-section="github_api_proxy_map">
+            <div class="section-header">
+               <i class="bi bi-diagram-3 me-2"></i>GitHub API flow map <small class="text-white-50 ms-2">calling host → user agent → endpoint</small>
+            </div>
+            <div id="github_api_proxy_map" class="section-content github-api-proxy-map" aria-live="polite">
+               <div class="small text-white-50">Loading flow map…</div>
+            </div>
+         </div>
          <div class="full-width-section" data-section="github_api_proxy_callers">
             <div class="section-header">
                <i class="bi bi-people me-2"></i>GitHub API callers <span id="counter_github_api_proxy_callers" class="badge rounded-pill"></span>

@@ -2267,3 +2267,8 @@ body:not(.show-empty-sections) .page-group:not(:has([data-section]:not(.is-empty
 [data-bs-theme="dark"] .badge-count-total {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
 }
+
+/* GitHub API proxy flow map: an SVG drawn by the proxy in a shadow root (sized there), scrolled when narrow. */
+.github-api-proxy-map {
+  overflow-x: auto;
+}

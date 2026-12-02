@@ -133,6 +133,12 @@ e.g. `https://api.github-proxy.gstraccini.dev/`) and `$githubApiProxyToken`
 `GH_API_PROXY_URL` and `GH_API_PROXY_TOKEN` repository secrets. This host must
 be in the proxy's `Network:AllowedSources`.
 
+The GitHub page's **GitHub API flow map** shows the proxy's `/api/v1/map.svg`
+for the selected range (calling host → user agent → endpoint), fetched
+server-side through `api/v1/github-api-proxy/map` with the same secrets and
+redrawn when the dashboard theme changes. It needs a github-api-proxy release
+that has the map endpoint.
+
 The OneSignal secrets file holds `$oneSignalAppId`, `$oneSignalApiKey` (the
 App API key), and optionally `$oneSignalSegment` (default `Total
 Subscriptions`) and `$oneSignalSiteUrl` (the dashboard's base URL, so a

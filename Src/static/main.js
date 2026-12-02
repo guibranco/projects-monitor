@@ -590,7 +590,11 @@ class DashboardApp {
     // The GitHub API proxy section reloads at once when its range changes.
     this.gitHubApiProxyRange = new GitHubApiProxyRangePicker(
       'github_api_proxy_range',
-      () => this.dataLoader.loadEndpoint('GITHUB_API_PROXY')
+      (range) => {
+        // A map answer still pending is for the old range: drop it now.
+        this.dataDisplayManager.gitHubApiProxyMap.invalidate(range);
+        this.dataLoader.loadEndpoint('GITHUB_API_PROXY');
+      }
     );
     this.gitHubApiProxyRange.init();
 

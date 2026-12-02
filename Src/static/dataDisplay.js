@@ -5,6 +5,7 @@ import { PendingProcessingTable } from './pendingProcessing.js';
 import { ErrorsInboxTable } from './errorsInbox.js';
 import { GitHubApiProxyCallersTable } from './gitHubApiProxyCallers.js';
 import { getGitHubApiProxyRange } from './gitHubApiProxyRange.js';
+import { GitHubApiProxyMap } from './gitHubApiProxyMap.js';
 
 export class DataDisplayManager {
   constructor() {
@@ -12,6 +13,7 @@ export class DataDisplayManager {
     this.pendingProcessing = new PendingProcessingTable(this.chartManager, "pending_processing");
     this.errorsInbox = new ErrorsInboxTable(this.chartManager, "errors_inbox");
     this.gitHubApiProxyCallers = new GitHubApiProxyCallersTable(this.chartManager, "github_api_proxy_callers");
+    this.gitHubApiProxyMap = new GitHubApiProxyMap("github_api_proxy_map");
     this.eventAssigned = false;
     this.eventAssignedError = false;
     this.eventAssignedQueues = false;
@@ -646,14 +648,18 @@ export class DataDisplayManager {
 
   /**
    * Draws the github-api-proxy section: a caption with the service health and
-   * the chosen range's totals, the requests/errors chart, the callers table
-   * and each caller's current GitHub rate limits.
+   * the chosen range's totals, the requests/errors chart, the flow map, the
+   * callers table and each caller's current GitHub rate limits.
    */
   showGitHubApiProxy(response) {
     // A slow answer for a range that is no longer selected is dropped.
     if (response.range && response.range.key !== getGitHubApiProxyRange()) {
       return;
     }
+
+    // The flow map comes straight from the proxy, so it loads even when the stats call failed.
+    // load() handles its own failures, so nothing is left to await.
+    void this.gitHubApiProxyMap.load(getGitHubApiProxyRange());
 
     const caption = document.getElementById("github_api_proxy_caption");
     if (caption) {

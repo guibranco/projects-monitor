@@ -282,7 +282,7 @@ export class ApiManager {
   /**
    * Triggers a one-shot run of the named GStraccini bot background job.
    *
-   * @param {string} job - Job identifier (branches, comments, issues, pullRequests, pushes, repositories).
+   * @param {string} job - Job identifier (branches, comments, issues, pullRequests, pushes, repositories, workflowRuns).
    */
   async runJob(job) {
     try {

@@ -29,13 +29,14 @@ export function sanitiseSvg(text) {
   }
 
   for (const name of BLOCKED_ELEMENTS) {
-    for (const element of [...root.getElementsByTagName(name)]) {
+    // Array.from: the collection is live, so removing while iterating it would skip elements.
+    for (const element of Array.from(root.getElementsByTagName(name))) {
       element.remove();
     }
   }
 
   for (const element of [root, ...root.querySelectorAll("*")]) {
-    for (const attribute of [...element.attributes]) {
+    for (const attribute of Array.from(element.attributes)) {
       if (BLOCKED_ATTRIBUTE.test(attribute.name)) {
         element.removeAttribute(attribute.name);
       }

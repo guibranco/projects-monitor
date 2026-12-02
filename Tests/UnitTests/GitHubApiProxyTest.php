@@ -431,6 +431,14 @@ class GitHubApiProxyTest extends TestCase
                                            '<svg '.$namespace.'><rect style="@import \'x.css\'"/></svg>',
                                            'style loads external content',
                                           ],
+                'escaped @import'      => [
+                                           '<svg '.$namespace.'><style>@im\\port "https://example.test/x.css";</style></svg>',
+                                           'style loads external content',
+                                          ],
+                '@font-face'           => [
+                                           '<svg '.$namespace.'><style>@font-face{font-family:x}</style></svg>',
+                                           'style loads external content',
+                                          ],
                 'doctype'              => [
                                            '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><svg '.$namespace.'>&x;</svg>',
                                            'DOCTYPE or entity declarations are not allowed',

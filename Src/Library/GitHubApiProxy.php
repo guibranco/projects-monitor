@@ -304,8 +304,10 @@ class GitHubApiProxy extends BearerTokenApiClient
 
 
     /**
-     * Whether CSS text loads or runs anything (url(), @import, expression(),
-     * javascript:).
+     * Whether CSS text could load or run anything: url(), expression(),
+     * javascript:, any at-rule other than @media (e.g. @import, @font-face),
+     * or any backslash escape, which CSS lets spell those constructs in
+     * disguise (@im\port). The proxy's styles use none of them.
      *
      * @param string $css CSS text.
      *
@@ -313,7 +315,15 @@ class GitHubApiProxy extends BearerTokenApiClient
      */
     private static function isActiveStyle(string $css): bool
     {
-        return preg_match('/url\s*\(|@import|expression\s*\(|javascript:/i', $css) === 1;
+        if (str_contains($css, '\\') === true) {
+            return true;
+        }
+
+        if (preg_match('/url\s*\(|expression\s*\(|javascript:/i', $css) === 1) {
+            return true;
+        }
+
+        return preg_match('/@(?!media\b)/i', $css) === 1;
 
     }//end isActiveStyle()
 

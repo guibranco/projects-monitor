@@ -2,8 +2,10 @@
 //
 // The GitHub API proxy flow map: an SVG drawn by github-api-proxy
 // (calling host → user agent → GitHub endpoint) for the selected range,
-// inlined so its hover tooltips work. It follows the dashboard theme and is
-// reloaded with the rest of the section (every minute and on range change).
+// inlined so its hover tooltips work. It is drawn inside a shadow root, so
+// the SVG's own <style> applies to the map only, never to the dashboard. It
+// follows the dashboard theme and is reloaded with the rest of the section
+// (every minute and on range change).
 
 import { API_ENDPOINTS } from "./constants.js";
 
@@ -22,6 +24,24 @@ const BLOCKED_ELEMENTS = [
   "image",
 ];
 const BLOCKED_ATTRIBUTE = /^(?:on|href$|xlink:href$|src$)/i;
+
+// CSS that could load or run something: url(), expression(), javascript:,
+// any at-rule but @media, or any escape (which can spell @import in disguise).
+const ACTIVE_CSS = /\\|url\s*\(|expression\s*\(|javascript:|@(?!media\b)/i;
+
+// Sizing for the map inside its shadow root (page styles do not reach it).
+const SHADOW_STYLE =
+  ":host{display:block}svg{display:block;width:100%;height:auto;min-width:720px;max-width:1200px;margin:0 auto}";
+
+/**
+ * Whether CSS text could load or run something.
+ *
+ * @param {string} css - CSS text.
+ * @returns {boolean}
+ */
+export function isActiveCss(css) {
+  return ACTIVE_CSS.test(css);
+}
 
 /**
  * Parses an SVG document and returns its root, stripped of anything active,
@@ -49,21 +69,28 @@ export function sanitiseSvg(text) {
     }
   }
 
+  for (const style of Array.from(root.getElementsByTagName("style"))) {
+    if (isActiveCss(style.textContent)) {
+      style.remove();
+    }
+  }
+
   for (const element of [root, ...root.querySelectorAll("*")]) {
     for (const attribute of Array.from(element.attributes)) {
-      if (BLOCKED_ATTRIBUTE.test(attribute.name)) {
-        element.removeAttribute(attribute.name);
+      const name = attribute.name;
+      if (
+        BLOCKED_ATTRIBUTE.test(name) ||
+        (name === "style" && isActiveCss(attribute.value))
+      ) {
+        element.removeAttribute(name);
       }
     }
   }
 
-  // Scale to the section's width, keeping the aspect ratio from the viewBox.
+  // Scale to the section's width (SHADOW_STYLE), keeping the viewBox's aspect ratio.
   root.removeAttribute("width");
   root.removeAttribute("height");
   root.setAttribute("preserveAspectRatio", "xMidYMin meet");
-  root.style.width = "100%";
-  root.style.height = "auto";
-  root.style.display = "block";
 
   return root;
 }
@@ -88,6 +115,34 @@ export class GitHubApiProxyMap {
     this.range = null;
     this.sequence = 0;
     this.observer = null;
+  }
+
+  /**
+   * The map's shadow root and message line inside the container, created
+   * on first use.
+   *
+   * @param {HTMLElement} container - The section's map container.
+   * @returns {{shadow: ShadowRoot, message: HTMLElement}}
+   */
+  parts(container) {
+    if (!this.shadow || !container.contains(this.message)) {
+      const host = document.createElement("div");
+      this.message = document.createElement("div");
+      this.message.className = "small text-warning";
+      this.message.hidden = true;
+      container.replaceChildren(host, this.message);
+      this.shadow = host.attachShadow({ mode: "open" });
+    }
+
+    return { shadow: this.shadow, message: this.message };
+  }
+
+  /**
+   * Drops any answer still pending, e.g. when the range changes before the
+   * section's next load starts.
+   */
+  invalidate() {
+    this.sequence++;
   }
 
   /**
@@ -131,7 +186,11 @@ export class GitHubApiProxyMap {
         throw new Error("not an SVG document");
       }
 
-      container.replaceChildren(document.importNode(svg, true));
+      const { shadow, message } = this.parts(container);
+      const style = document.createElement("style");
+      style.textContent = SHADOW_STYLE;
+      shadow.replaceChildren(style, document.importNode(svg, true));
+      message.hidden = true;
     } catch (error) {
       if (sequence !== this.sequence) {
         return;
@@ -139,12 +198,11 @@ export class GitHubApiProxyMap {
 
       console.warn("Failed to load the GitHub API proxy flow map:", error);
       // Keep the last map drawn; say so only when there is nothing to show.
-      if (!container.querySelector("svg")) {
-        const message = document.createElement("div");
-        message.className = "small text-warning";
+      const { shadow, message } = this.parts(container);
+      if (!shadow.querySelector("svg")) {
         message.textContent =
           "GitHub API proxy flow map unavailable - retrying every minute.";
-        container.replaceChildren(message);
+        message.hidden = false;
       }
     } finally {
       if (sequence === this.sequence) {

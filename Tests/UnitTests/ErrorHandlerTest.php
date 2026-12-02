@@ -203,7 +203,10 @@ class ErrorHandlerTest extends TestCase
     public function testHandleShutdownIgnoresNonFatalErrors(): void
     {
         error_clear_last();
-        @trigger_error("Only a notice", E_USER_NOTICE);
+        $previous = error_reporting(0);
+        trigger_error("Only a notice", E_USER_NOTICE);
+        error_reporting($previous);
+        $this->assertSame(E_USER_NOTICE, error_get_last()["type"]);
 
         $this->buildHandler()->handleShutdown();
 

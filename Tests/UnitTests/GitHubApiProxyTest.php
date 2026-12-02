@@ -15,7 +15,6 @@ use PHPUnit\Framework\TestCase;
  */
 class GitHubApiProxyTest extends TestCase
 {
-
     private const API_URL = 'https://api.github-proxy.example.test/';
 
     /**
@@ -68,7 +67,7 @@ class GitHubApiProxyTest extends TestCase
      *
      * @return Response
      */
-    private function responseWith(int $status, string $body='', string $message=''): Response
+    private function responseWith(int $status, string $body = '', string $message = ''): Response
     {
         $builder = $this->getMockBuilder(Response::class);
         $builder->disableOriginalConstructor();

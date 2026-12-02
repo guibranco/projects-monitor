@@ -11,7 +11,6 @@ namespace GuiBranco\ProjectsMonitor\Library;
  */
 class GitHubApiProxy extends BearerTokenApiClient
 {
-
     /**
      * Total transfer timeout per call, in seconds; even if all seven calls
      * of one refresh ran to the limit, they would end inside the
@@ -89,7 +88,7 @@ class GitHubApiProxy extends BearerTokenApiClient
      *
      * @throws RequestException When any stats call fails.
      */
-    public function getDashboard(?GitHubApiProxyRange $range=null): array
+    public function getDashboard(?GitHubApiProxyRange $range = null): array
     {
         $range  = ($range ?? new GitHubApiProxyRange());
         $period = 'period='.$range->period();
@@ -124,7 +123,7 @@ class GitHubApiProxy extends BearerTokenApiClient
      *
      * @throws RequestException When the call fails or the answer is not an SVG.
      */
-    public function getFlowMap(?GitHubApiProxyRange $range=null, string $theme='dark'): string
+    public function getFlowMap(?GitHubApiProxyRange $range = null, string $theme = 'dark'): string
     {
         $range = ($range ?? new GitHubApiProxyRange());
         if ($theme !== 'light') {

@@ -162,9 +162,111 @@ class GitHubApiProxy extends BearerTokenApiClient
             );
         }
 
+        $problem = self::unsafeSvgReason($body);
+        if ($problem !== null) {
+            throw new RequestException(
+                'GitHub API proxy flow map refused ('.$problem.'): GET '.$endpoint
+            );
+        }
+
         return $body;
 
     }//end getFlowMap()
+
+
+    /**
+     * Elements an SVG shown on the dashboard must not contain: anything that
+     * runs script, embeds other documents or links elsewhere.
+     */
+    private const UNSAFE_SVG_ELEMENTS = [
+                                         'script',
+                                         'foreignobject',
+                                         'iframe',
+                                         'object',
+                                         'embed',
+                                         'a',
+                                         'use',
+                                         'image',
+                                         'handler',
+                                         'listener',
+                                        ];
+
+
+    /**
+     * Why an SVG document is unsafe to serve to the dashboard, or null when it
+     * is safe: it must parse as XML without a DOCTYPE (no entities), have an
+     * <svg> root, and carry no active elements, event handlers, links or
+     * styles that load or run anything. The proxy draws none of these; this
+     * keeps a compromised or misconfigured upstream from reaching the page.
+     *
+     * @param string $svg SVG document.
+     *
+     * @return string|null
+     */
+    public static function unsafeSvgReason(string $svg): ?string
+    {
+        if (stripos($svg, '<!DOCTYPE') !== false || stripos($svg, '<!ENTITY') !== false) {
+            return 'DOCTYPE or entity declarations are not allowed';
+        }
+
+        $previous = libxml_use_internal_errors(true);
+        $document = new \DOMDocument();
+        $loaded   = $document->loadXML($svg, LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $root = $document->documentElement;
+        if ($loaded === false || $root === null || strtolower($root->localName) !== 'svg') {
+            return 'not well-formed SVG';
+        }
+
+        $elements = [$root];
+        foreach ($root->getElementsByTagName('*') as $element) {
+            $elements[] = $element;
+        }
+
+        foreach ($elements as $element) {
+            $name = strtolower($element->localName);
+            if (in_array($name, self::UNSAFE_SVG_ELEMENTS, true) === true) {
+                return 'element <'.$name.'>';
+            }
+
+            if ($name === 'style' && self::isActiveStyle($element->textContent) === true) {
+                return 'style loads external content';
+            }
+
+            foreach ($element->attributes as $attribute) {
+                $attributeName = strtolower($attribute->nodeName);
+                if (str_starts_with($attributeName, 'on') === true
+                    || in_array($attributeName, ['href', 'xlink:href', 'src'], true) === true
+                ) {
+                    return 'attribute '.$attributeName;
+                }
+
+                if ($attributeName === 'style' && self::isActiveStyle($attribute->value) === true) {
+                    return 'style loads external content';
+                }
+            }
+        }
+
+        return null;
+
+    }//end unsafeSvgReason()
+
+
+    /**
+     * Whether CSS text loads or runs anything (url(), @import, expression(),
+     * javascript:).
+     *
+     * @param string $css CSS text.
+     *
+     * @return boolean
+     */
+    private static function isActiveStyle(string $css): bool
+    {
+        return preg_match('/url\s*\(|@import|expression\s*\(|javascript:/i', $css) === 1;
+
+    }//end isActiveStyle()
 
 
 }//end class

@@ -378,4 +378,110 @@ class GitHubApiProxyTest extends TestCase
     }//end testGetFlowMapRefusesNonSvg()
 
 
+    /**
+     * A flow map shaped like the proxy's output (styles, titles, ribbons,
+     * animated dots) is accepted.
+     *
+     * @return void
+     */
+    public function testUnsafeSvgReasonAcceptsTheProxyMap(): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" class="gapm gapm-dark" viewBox="0 0 980 400" role="img" aria-labelledby="gapm-title">'
+            .'<title id="gapm-title">GitHub API traffic</title><style>.gapm-ribbon{fill:none;stroke:var(--gapm-c)}</style>'
+            .'<g class="gapm-flow"><title>node1 → bot → /repos/*/pulls: 3 requests</title><path class="gapm-ribbon" d="M1 2 C3 4 5 6 7 8" stroke-width="2"/></g>'
+            .'<circle class="gapm-dot" r="3"><animateMotion dur="3s" begin="-1s" repeatCount="indefinite" path="M1 2 L3 4"/></circle>'
+            .'<text x="1" y="2">&lt;script&gt;</text></svg>';
+
+        $this->assertNull(GitHubApiProxy::unsafeSvgReason($svg));
+
+    }//end testUnsafeSvgReasonAcceptsTheProxyMap()
+
+
+    /**
+     * Documents that could run script, load something or declare entities are refused.
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function unsafeSvgProvider(): array
+    {
+        $ns = 'xmlns="http://www.w3.org/2000/svg"';
+
+        return [
+                'script element'     => [
+                                         '<svg '.$ns.'><script>alert(1)</script></svg>',
+                                         'element <script>',
+                                        ],
+                'foreignObject'      => [
+                                         '<svg '.$ns.'><foreignObject><div/></foreignObject></svg>',
+                                         'element <foreignobject>',
+                                        ],
+                'event handler'      => [
+                                         '<svg '.$ns.' onload="alert(1)"></svg>',
+                                         'attribute onload',
+                                        ],
+                'link'               => [
+                                         '<svg '.$ns.' xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="javascript:x"><text>t</text></a></svg>',
+                                         'element <a>',
+                                        ],
+                'href attribute'     => [
+                                         '<svg '.$ns.'><rect href="https://example.test"/></svg>',
+                                         'attribute href',
+                                        ],
+                'style with url()'   => [
+                                         '<svg '.$ns.'><style>rect{fill:url(https://example.test/x)}</style></svg>',
+                                         'style loads external content',
+                                        ],
+                'inline style @import' => [
+                                           '<svg '.$ns.'><rect style="@import \'x.css\'"/></svg>',
+                                           'style loads external content',
+                                          ],
+                'doctype'            => [
+                                         '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><svg '.$ns.'>&x;</svg>',
+                                         'DOCTYPE or entity declarations are not allowed',
+                                        ],
+                'malformed'          => [
+                                         '<svg '.$ns.'><g></svg>',
+                                         'not well-formed SVG',
+                                        ],
+                'not an svg root'    => [
+                                         '<html><body/></html>',
+                                         'not well-formed SVG',
+                                        ],
+               ];
+
+    }//end unsafeSvgProvider()
+
+
+    /**
+     * @param string $svg    Document.
+     * @param string $reason Expected reason.
+     *
+     * @return void
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('unsafeSvgProvider')]
+    public function testUnsafeSvgReasonRefusesActiveContent(string $svg, string $reason): void
+    {
+        $this->assertSame($reason, GitHubApiProxy::unsafeSvgReason($svg));
+
+    }//end testUnsafeSvgReasonRefusesActiveContent()
+
+
+    /**
+     * An SVG with active content from the proxy is a load failure, never served.
+     *
+     * @return void
+     */
+    public function testGetFlowMapRefusesActiveContent(): void
+    {
+        $seen  = [];
+        $svg   = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+        $proxy = $this->proxyWith($this->mapRequest($this->responseWith(200, $svg), $seen));
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('flow map refused (element <script>)');
+        $proxy->getFlowMap();
+
+    }//end testGetFlowMapRefusesActiveContent()
+
+
 }//end class

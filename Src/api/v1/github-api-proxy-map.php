@@ -36,6 +36,9 @@ try {
     exit();
 }
 
+// $svg is not request data: it is github-api-proxy's own rendering, and
+// getFlowMap() refuses any document with scripts, event handlers, links,
+// entities or styles that load content (GitHubApiProxy::unsafeSvgReason).
 header("Content-Type: image/svg+xml; charset=UTF-8");
 // The proxy renders each map at most once a minute; the browser may reuse it as long.
 header("Cache-Control: private, max-age=60");

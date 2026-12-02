@@ -386,11 +386,7 @@ class GitHubApiProxyTest extends TestCase
      */
     public function testUnsafeSvgReasonAcceptsTheProxyMap(): void
     {
-        $svg = '<svg xmlns="http://www.w3.org/2000/svg" class="gapm gapm-dark" viewBox="0 0 980 400" role="img" aria-labelledby="gapm-title">'
-            .'<title id="gapm-title">GitHub API traffic</title><style>.gapm-ribbon{fill:none;stroke:var(--gapm-c)}</style>'
-            .'<g class="gapm-flow"><title>node1 → bot → /repos/*/pulls: 3 requests</title><path class="gapm-ribbon" d="M1 2 C3 4 5 6 7 8" stroke-width="2"/></g>'
-            .'<circle class="gapm-dot" r="3"><animateMotion dur="3s" begin="-1s" repeatCount="indefinite" path="M1 2 L3 4"/></circle>'
-            .'<text x="1" y="2">&lt;script&gt;</text></svg>';
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" class="gapm gapm-dark" viewBox="0 0 980 400" role="img" aria-labelledby="gapm-title"><title id="gapm-title">GitHub API traffic</title><style>.gapm-ribbon{fill:none;stroke:var(--gapm-c)}</style><g class="gapm-flow"><title>node1 → bot → /repos/*/pulls: 3 requests</title><path class="gapm-ribbon" d="M1 2 C3 4 5 6 7 8" stroke-width="2"/></g><circle class="gapm-dot" r="3"><animateMotion dur="3s" begin="-1s" repeatCount="indefinite" path="M1 2 L3 4"/></circle><text x="1" y="2">&lt;script&gt;</text></svg>';
 
         $this->assertNull(GitHubApiProxy::unsafeSvgReason($svg));
 
@@ -404,49 +400,49 @@ class GitHubApiProxyTest extends TestCase
      */
     public static function unsafeSvgProvider(): array
     {
-        $ns = 'xmlns="http://www.w3.org/2000/svg"';
+        $namespace = 'xmlns="http://www.w3.org/2000/svg"';
 
         return [
-                'script element'     => [
-                                         '<svg '.$ns.'><script>alert(1)</script></svg>',
-                                         'element <script>',
-                                        ],
-                'foreignObject'      => [
-                                         '<svg '.$ns.'><foreignObject><div/></foreignObject></svg>',
-                                         'element <foreignobject>',
-                                        ],
-                'event handler'      => [
-                                         '<svg '.$ns.' onload="alert(1)"></svg>',
-                                         'attribute onload',
-                                        ],
-                'link'               => [
-                                         '<svg '.$ns.' xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="javascript:x"><text>t</text></a></svg>',
-                                         'element <a>',
-                                        ],
-                'href attribute'     => [
-                                         '<svg '.$ns.'><rect href="https://example.test"/></svg>',
-                                         'attribute href',
-                                        ],
-                'style with url()'   => [
-                                         '<svg '.$ns.'><style>rect{fill:url(https://example.test/x)}</style></svg>',
-                                         'style loads external content',
-                                        ],
-                'inline style @import' => [
-                                           '<svg '.$ns.'><rect style="@import \'x.css\'"/></svg>',
+                'script element'       => [
+                                           '<svg '.$namespace.'><script>alert(1)</script></svg>',
+                                           'element <script>',
+                                          ],
+                'foreignObject'        => [
+                                           '<svg '.$namespace.'><foreignObject><div/></foreignObject></svg>',
+                                           'element <foreignobject>',
+                                          ],
+                'event handler'        => [
+                                           '<svg '.$namespace.' onload="alert(1)"></svg>',
+                                           'attribute onload',
+                                          ],
+                'link'                 => [
+                                           '<svg '.$namespace.' xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="javascript:x"><text>t</text></a></svg>',
+                                           'element <a>',
+                                          ],
+                'href attribute'       => [
+                                           '<svg '.$namespace.'><rect href="https://example.test"/></svg>',
+                                           'attribute href',
+                                          ],
+                'style with url()'     => [
+                                           '<svg '.$namespace.'><style>rect{fill:url(https://example.test/x)}</style></svg>',
                                            'style loads external content',
                                           ],
-                'doctype'            => [
-                                         '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><svg '.$ns.'>&x;</svg>',
-                                         'DOCTYPE or entity declarations are not allowed',
-                                        ],
-                'malformed'          => [
-                                         '<svg '.$ns.'><g></svg>',
-                                         'not well-formed SVG',
-                                        ],
-                'not an svg root'    => [
-                                         '<html><body/></html>',
-                                         'not well-formed SVG',
-                                        ],
+                'inline style @import' => [
+                                           '<svg '.$namespace.'><rect style="@import \'x.css\'"/></svg>',
+                                           'style loads external content',
+                                          ],
+                'doctype'              => [
+                                           '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><svg '.$namespace.'>&x;</svg>',
+                                           'DOCTYPE or entity declarations are not allowed',
+                                          ],
+                'malformed'            => [
+                                           '<svg '.$namespace.'><g></svg>',
+                                           'not well-formed SVG',
+                                          ],
+                'not an svg root'      => [
+                                           '<html><body/></html>',
+                                           'not well-formed SVG',
+                                          ],
                ];
 
     }//end unsafeSvgProvider()

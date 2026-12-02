@@ -11,8 +11,17 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 // Elements and attributes an inlined SVG must never carry. The proxy emits
 // none of them (and escapes every label), but the page does not rely on that.
-const BLOCKED_ELEMENTS = ["script", "foreignObject", "iframe", "object", "embed", "a", "use", "image"];
-const BLOCKED_ATTRIBUTE = /^(on|href$|xlink:href$|src$)/i;
+const BLOCKED_ELEMENTS = [
+  "script",
+  "foreignObject",
+  "iframe",
+  "object",
+  "embed",
+  "a",
+  "use",
+  "image",
+];
+const BLOCKED_ATTRIBUTE = /^(?:on|href$|xlink:href$|src$)/i;
 
 /**
  * Parses an SVG document and returns its root, stripped of anything active,
@@ -24,7 +33,12 @@ const BLOCKED_ATTRIBUTE = /^(on|href$|xlink:href$|src$)/i;
 export function sanitiseSvg(text) {
   const doc = new DOMParser().parseFromString(text, "image/svg+xml");
   const root = doc.documentElement;
-  if (!root || root.namespaceURI !== SVG_NS || root.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+  if (
+    !root ||
+    root.namespaceURI !== SVG_NS ||
+    root.localName !== "svg" ||
+    doc.getElementsByTagName("parsererror").length
+  ) {
     return null;
   }
 
@@ -60,7 +74,9 @@ export function sanitiseSvg(text) {
  * @returns {"light"|"dark"}
  */
 function currentTheme() {
-  return document.documentElement.getAttribute("data-bs-theme") === "light" ? "light" : "dark";
+  return document.documentElement.getAttribute("data-bs-theme") === "light"
+    ? "light"
+    : "dark";
 }
 
 export class GitHubApiProxyMap {
@@ -94,7 +110,10 @@ export class GitHubApiProxyMap {
     container.setAttribute("aria-busy", "true");
 
     try {
-      const response = await fetch(url, { credentials: "same-origin", headers: { Accept: "image/svg+xml" } });
+      const response = await fetch(url, {
+        credentials: "same-origin",
+        headers: { Accept: "image/svg+xml" },
+      });
       if (sequence !== this.sequence) {
         return;
       }
@@ -123,7 +142,8 @@ export class GitHubApiProxyMap {
       if (!container.querySelector("svg")) {
         const message = document.createElement("div");
         message.className = "small text-warning";
-        message.textContent = "GitHub API proxy flow map unavailable - retrying every minute.";
+        message.textContent =
+          "GitHub API proxy flow map unavailable - retrying every minute.";
         container.replaceChildren(message);
       }
     } finally {
@@ -146,6 +166,9 @@ export class GitHubApiProxyMap {
         this.load(this.range);
       }
     });
-    this.observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
+    this.observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-bs-theme"],
+    });
   }
 }

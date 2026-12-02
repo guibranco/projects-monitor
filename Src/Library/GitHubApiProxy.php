@@ -209,6 +209,31 @@ class GitHubApiProxy extends BearerTokenApiClient
             return 'DOCTYPE or entity declarations are not allowed';
         }
 
+        $root = self::parseSvgRoot($svg);
+        if ($root === null) {
+            return 'not well-formed SVG';
+        }
+
+        $reason = self::unsafeElementReason($root);
+        foreach ($root->getElementsByTagName('*') as $element) {
+            $reason = ($reason ?? self::unsafeElementReason($element));
+        }
+
+        return $reason;
+
+    }//end unsafeSvgReason()
+
+
+    /**
+     * Parses an SVG document without network access and returns its <svg>
+     * root, or null when it is not well-formed or has another root.
+     *
+     * @param string $svg SVG document.
+     *
+     * @return \DOMElement|null
+     */
+    private static function parseSvgRoot(string $svg): ?\DOMElement
+    {
         $previous = libxml_use_internal_errors(true);
         $document = new \DOMDocument();
         $loaded   = $document->loadXML($svg, LIBXML_NONET);
@@ -217,41 +242,65 @@ class GitHubApiProxy extends BearerTokenApiClient
 
         $root = $document->documentElement;
         if ($loaded === false || $root === null || strtolower($root->localName) !== 'svg') {
-            return 'not well-formed SVG';
+            return null;
         }
 
-        $elements = [$root];
-        foreach ($root->getElementsByTagName('*') as $element) {
-            $elements[] = $element;
+        return $root;
+
+    }//end parseSvgRoot()
+
+
+    /**
+     * Why one element is unsafe (its name, a style that loads content, or an
+     * unsafe attribute), or null when it is safe.
+     *
+     * @param \DOMElement $element Element.
+     *
+     * @return string|null
+     */
+    private static function unsafeElementReason(\DOMElement $element): ?string
+    {
+        $name = strtolower($element->localName);
+        if (in_array($name, self::UNSAFE_SVG_ELEMENTS, true) === true) {
+            return 'element <'.$name.'>';
         }
 
-        foreach ($elements as $element) {
-            $name = strtolower($element->localName);
-            if (in_array($name, self::UNSAFE_SVG_ELEMENTS, true) === true) {
-                return 'element <'.$name.'>';
-            }
+        if ($name === 'style' && self::isActiveStyle($element->textContent) === true) {
+            return 'style loads external content';
+        }
 
-            if ($name === 'style' && self::isActiveStyle($element->textContent) === true) {
-                return 'style loads external content';
-            }
+        $reason = null;
+        foreach ($element->attributes as $attribute) {
+            $reason = ($reason ?? self::unsafeAttributeReason($attribute));
+        }
 
-            foreach ($element->attributes as $attribute) {
-                $attributeName = strtolower($attribute->nodeName);
-                if (str_starts_with($attributeName, 'on') === true
-                    || in_array($attributeName, ['href', 'xlink:href', 'src'], true) === true
-                ) {
-                    return 'attribute '.$attributeName;
-                }
+        return $reason;
 
-                if ($attributeName === 'style' && self::isActiveStyle($attribute->value) === true) {
-                    return 'style loads external content';
-                }
-            }
+    }//end unsafeElementReason()
+
+
+    /**
+     * Why one attribute is unsafe (an event handler, a link or source, or a
+     * style that loads content), or null when it is safe.
+     *
+     * @param \DOMAttr $attribute Attribute.
+     *
+     * @return string|null
+     */
+    private static function unsafeAttributeReason(\DOMAttr $attribute): ?string
+    {
+        $name = strtolower($attribute->nodeName);
+        if (str_starts_with($name, 'on') === true || in_array($name, ['href', 'xlink:href', 'src'], true) === true) {
+            return 'attribute '.$name;
+        }
+
+        if ($name === 'style' && self::isActiveStyle($attribute->value) === true) {
+            return 'style loads external content';
         }
 
         return null;
 
-    }//end unsafeSvgReason()
+    }//end unsafeAttributeReason()
 
 
     /**

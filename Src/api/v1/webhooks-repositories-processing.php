@@ -6,4 +6,4 @@ require_once '../../vendor/autoload.php';
 use GuiBranco\ProjectsMonitor\Library\Webhooks;
 use GuiBranco\ProjectsMonitor\Library\WebhooksEndpoint;
 
-WebhooksEndpoint::respond(fn () => (new Webhooks())->getRepositoriesProcessing(), "repositories/processing");
+(new WebhooksEndpoint())->respond(fn () => (new Webhooks())->getRepositoriesProcessing(), "repositories/processing");

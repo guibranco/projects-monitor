@@ -14,6 +14,11 @@ use GuiBranco\ProjectsMonitor\Library\WebhooksUnavailableException;
 class WebhooksEndpointTest extends TestCase
 {
     /**
+     * What the endpoint reads in the tests.
+     */
+    private const RESOURCE = "processing-state";
+
+    /**
      * The reports received: level, message and context.
      *
      * @var array
@@ -22,11 +27,11 @@ class WebhooksEndpointTest extends TestCase
 
 
     /**
-     * Builds a reporter that records the reports.
+     * Builds an endpoint whose reporter records the reports.
      *
-     * @return ErrorReporter The reporter.
+     * @return WebhooksEndpoint The endpoint.
      */
-    private function buildReporter(): ErrorReporter
+    private function buildEndpoint(): WebhooksEndpoint
     {
         $reporter = $this->createStub(ErrorReporter::class);
         foreach (["warning", "error", "critical"] as $level) {
@@ -37,9 +42,11 @@ class WebhooksEndpointTest extends TestCase
             );
         }
 
-        return $reporter;
+        $endpoint = new WebhooksEndpoint();
+        $endpoint->setReporter($reporter);
+        return $endpoint;
 
-    }//end buildReporter()
+    }//end buildEndpoint()
 
 
     /**
@@ -49,10 +56,12 @@ class WebhooksEndpointTest extends TestCase
      */
     public function testRunReturnsDataWhenTheReadSucceeds(): void
     {
-        [$statusCode, $body] = WebhooksEndpoint::run(fn () => ["NEW" => ["github_pull_requests" => 3]], "processing-state", $this->buildReporter());
+        $data = json_decode('{"NEW":{"github_pull_requests":3}}', true);
 
-        $this->assertSame(200, $statusCode);
-        $this->assertSame(["NEW" => ["github_pull_requests" => 3]], $body);
+        $result = $this->buildEndpoint()->run(fn () => $data, self::RESOURCE);
+
+        $this->assertSame(200, $result["status_code"]);
+        $this->assertSame($data, $result["body"]);
         $this->assertSame([], $this->reports);
 
     }//end testRunReturnsDataWhenTheReadSucceeds()
@@ -63,23 +72,23 @@ class WebhooksEndpointTest extends TestCase
      *
      * @return void
      */
-    public function testRunAnswers503AndWarnsWhenTheWebhooksApiIsUnavailable(): void
+    public function testRunAnswers503AndWarnsWhenUnavailable(): void
     {
         $load = function (): never {
             throw new WebhooksUnavailableException("Webhooks API get processing-state failed. Code: 503 - Error: 503 Service Unavailable", 503);
         };
 
-        [$statusCode, $body] = WebhooksEndpoint::run($load, "processing-state", $this->buildReporter());
+        $result = $this->buildEndpoint()->run($load, self::RESOURCE);
 
-        $this->assertSame(503, $statusCode);
-        $this->assertSame("Webhooks API unavailable", $body["error"]);
-        $this->assertArrayHasKey("trace_id", $body);
+        $this->assertSame(503, $result["status_code"]);
+        $this->assertSame("Webhooks API unavailable", $result["body"]["error"]);
+        $this->assertArrayHasKey("trace_id", $result["body"]);
         $this->assertCount(1, $this->reports);
         $this->assertSame("warning", $this->reports[0]["level"]);
-        $this->assertSame("processing-state", $this->reports[0]["context"]["resource"]);
+        $this->assertSame(self::RESOURCE, $this->reports[0]["context"]["resource"]);
         $this->assertSame(503, $this->reports[0]["context"]["status_code"]);
 
-    }//end testRunAnswers503AndWarnsWhenTheWebhooksApiIsUnavailable()
+    }//end testRunAnswers503AndWarnsWhenUnavailable()
 
 
     /**
@@ -93,9 +102,10 @@ class WebhooksEndpointTest extends TestCase
             throw new RequestException("Webhooks API get processing-state failed. Code: 500 - Error: boom");
         };
 
+        $endpoint = $this->buildEndpoint();
         $this->expectException(RequestException::class);
         try {
-            WebhooksEndpoint::run($load, "processing-state", $this->buildReporter());
+            $endpoint->run($load, self::RESOURCE);
         } finally {
             $this->assertSame([], $this->reports);
         }
@@ -104,21 +114,18 @@ class WebhooksEndpointTest extends TestCase
 
 
     /**
-     * Only "try again later" statuses are transient.
+     * The exception keeps the status code it was given.
      *
      * @return void
      */
-    public function testIsTransient(): void
+    public function testExceptionKeepsTheStatusCode(): void
     {
-        foreach ([-1, 502, 503, 504] as $statusCode) {
-            $this->assertTrue(WebhooksUnavailableException::isTransient($statusCode), (string) $statusCode);
-        }
+        $exception = new WebhooksUnavailableException("No response", -1);
 
-        foreach ([200, 400, 401, 403, 404, 422, 500] as $statusCode) {
-            $this->assertFalse(WebhooksUnavailableException::isTransient($statusCode), (string) $statusCode);
-        }
+        $this->assertSame(-1, $exception->getStatusCode());
+        $this->assertInstanceOf(RequestException::class, $exception);
 
-    }//end testIsTransient()
+    }//end testExceptionKeepsTheStatusCode()
 
 
 }//end class

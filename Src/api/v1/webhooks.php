@@ -11,4 +11,4 @@ $feedOptionsFilter = isset($_GET["feedOptionsFilter"]) && in_array($_GET["feedOp
     ? $_GET["feedOptionsFilter"]
     : "all";
 
-WebhooksEndpoint::respond(fn () => (new Webhooks())->getDashboard($feedOptionsFilter), "github");
+(new WebhooksEndpoint())->respond(fn () => (new Webhooks())->getDashboard($feedOptionsFilter), "github");

@@ -12,7 +12,7 @@ namespace GuiBranco\ProjectsMonitor\Library;
  * no "Loading…" stuck on a 500. Any other failure is left to ErrorHandler.
  *
  * ```php
- * WebhooksEndpoint::respond(fn () => (new Webhooks())->getStatistics(), "processing-state");
+ * (new WebhooksEndpoint())->respond(fn () => (new Webhooks())->getStatistics(), "processing-state");
  * ```
  */
 class WebhooksEndpoint
@@ -22,35 +22,46 @@ class WebhooksEndpoint
      */
     public const RETRY_AFTER_SECONDS = 30;
 
+    /**
+     * The reporter, created on first use when none was set.
+     *
+     * @var ErrorReporter|null
+     */
+    private $reporter;
+
+
+    /**
+     * Replaces the reporter.
+     *
+     * @param ErrorReporter $reporter The reporter.
+     *
+     * @return void
+     */
+    public function setReporter(ErrorReporter $reporter): void
+    {
+        $this->reporter = $reporter;
+
+    }//end setReporter()
+
 
     /**
      * Runs the read and returns the status code and the body to answer with.
      *
-     * @param callable           $load     Reads the data from the webhooks API.
-     * @param string             $resource What is read, for the report (e.g. "processing-state").
-     * @param ErrorReporter|null $reporter The reporter (a new one when null).
+     * @param callable $load     Reads the data from the webhooks API.
+     * @param string   $resource What is read, for the report (e.g. "processing-state").
      *
-     * @return array{0: int, 1: mixed} The status code and the body.
+     * @return array The status code (key "status_code") and the body (key "body").
      */
-    public static function run(callable $load, string $resource, ?ErrorReporter $reporter = null): array
+    public function run(callable $load, string $resource): array
     {
         try {
-            return [200, $load()];
+            $result = [];
+            $result["status_code"] = 200;
+            $result["body"]        = $load();
+            return $result;
         } catch (WebhooksUnavailableException $e) {
-            $context = [
-                        "resource"    => $resource,
-                        "status_code" => $e->getStatusCode(),
-                        "reason"      => (new ErrorText())->summarize($e->getMessage()),
-                        "exception"   => $e,
-                       ];
-            ($reporter ?? new ErrorReporter())->warning("Webhooks API unavailable for {resource}: {reason}", $context, "webhooks");
-
-            $body = [
-                     "error"    => "Webhooks API unavailable",
-                     "trace_id" => (new LogStream())->getTraceId(),
-                    ];
-            return [503, $body];
-        }//end try
+            return $this->unavailable($e, $resource);
+        }
 
     }//end run()
 
@@ -64,18 +75,63 @@ class WebhooksEndpoint
      *
      * @return void
      */
-    public static function respond(callable $load, string $resource): void
+    public function respond(callable $load, string $resource): void
     {
-        [$statusCode, $body] = self::run($load, $resource);
-        if ($statusCode !== 200 && headers_sent() === false) {
-            http_response_code($statusCode);
+        $result = $this->run($load, $resource);
+        if ($result["status_code"] !== 200 && headers_sent() === false) {
+            http_response_code($result["status_code"]);
             header("Content-Type: application/json; charset=UTF-8");
-            header("Retry-After: " . self::RETRY_AFTER_SECONDS);
+            header(sprintf("Retry-After: %d", self::RETRY_AFTER_SECONDS));
         }
 
-        echo json_encode($body);
+        echo json_encode($result["body"]);
 
     }//end respond()
+
+
+    /**
+     * Reports the unavailable webhooks API as a warning and builds the 503 answer.
+     *
+     * @param WebhooksUnavailableException $exception The failure.
+     * @param string                       $resource  What was read.
+     *
+     * @return array The status code (key "status_code") and the body (key "body").
+     */
+    private function unavailable(WebhooksUnavailableException $exception, string $resource): array
+    {
+        $context = [];
+        $context["resource"]    = $resource;
+        $context["status_code"] = $exception->getStatusCode();
+        $context["reason"]      = (new ErrorText())->summarize($exception->getMessage());
+        $context["exception"]   = $exception;
+        $this->getReporter()->warning("Webhooks API unavailable for {resource}: {reason}", $context, "webhooks");
+
+        $body = [];
+        $body["error"]    = "Webhooks API unavailable";
+        $body["trace_id"] = (new LogStream())->getTraceId();
+
+        $result = [];
+        $result["status_code"] = 503;
+        $result["body"]        = $body;
+        return $result;
+
+    }//end unavailable()
+
+
+    /**
+     * The reporter, created on first use when none was set.
+     *
+     * @return ErrorReporter
+     */
+    private function getReporter(): ErrorReporter
+    {
+        if ($this->reporter === null) {
+            $this->reporter = new ErrorReporter();
+        }
+
+        return $this->reporter;
+
+    }//end getReporter()
 
 
 }//end class

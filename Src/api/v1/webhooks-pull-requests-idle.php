@@ -7,4 +7,4 @@ use GuiBranco\ProjectsMonitor\Library\IdlePullRequestsFeed;
 use GuiBranco\ProjectsMonitor\Library\WebhooksEndpoint;
 
 $feed = new IdlePullRequestsFeed();
-WebhooksEndpoint::respond(fn () => $feed->fetch($feed->normalizeFilter(($_GET["filter"] ?? null))), "pull-requests/idle");
+(new WebhooksEndpoint())->respond(fn () => $feed->fetch($feed->normalizeFilter(($_GET["filter"] ?? null))), "pull-requests/idle");

@@ -12,10 +12,6 @@ namespace GuiBranco\ProjectsMonitor\Library;
  */
 class WebhooksUnavailableException extends RequestException
 {
-    /**
-     * Status codes of the webhooks API (or its proxy) that mean "try again later".
-     */
-    public const TRANSIENT_STATUS_CODES = [-1, 502, 503, 504];
 
     /**
      * The status code received (-1 when there was no response).
@@ -37,20 +33,6 @@ class WebhooksUnavailableException extends RequestException
         $this->statusCode = $statusCode;
 
     }//end __construct()
-
-
-    /**
-     * Whether a status code means the webhooks API is temporarily unavailable.
-     *
-     * @param integer $statusCode The status code (-1 when there was no response).
-     *
-     * @return boolean
-     */
-    public static function isTransient(int $statusCode): bool
-    {
-        return in_array($statusCode, self::TRANSIENT_STATUS_CODES, true);
-
-    }//end isTransient()
 
 
     /**

@@ -75,6 +75,26 @@
             "schema": { "$ref": "#/components/schemas/Error" }
           }
         }
+      },
+      "WebhooksUnavailable": {
+        "description": "The webhooks API is temporarily unavailable (no response, timeout, or a 502/503/504 from it). Logged as a warning, not an error; retry after the `Retry-After` delay.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before retrying.",
+            "schema": { "type": "integer", "example": 30 }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": { "type": "string", "example": "Webhooks API unavailable" },
+                "trace_id": { "type": "string", "description": "LogStream trace id of the request." }
+              }
+            }
+          }
+        }
       }
     },
     "schemas": {
@@ -1547,7 +1567,8 @@
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "429": { "$ref": "#/components/responses/RateLimited" },
-          "500": { "$ref": "#/components/responses/ServerError" }
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/WebhooksUnavailable" }
         }
       }
     },
@@ -1829,7 +1850,8 @@
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "429": { "$ref": "#/components/responses/RateLimited" },
-          "500": { "$ref": "#/components/responses/ServerError" }
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/WebhooksUnavailable" }
         }
       }
     },
@@ -1850,7 +1872,8 @@
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "429": { "$ref": "#/components/responses/RateLimited" },
-          "500": { "$ref": "#/components/responses/ServerError" }
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/WebhooksUnavailable" }
         }
       }
     },
@@ -1881,7 +1904,8 @@
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "429": { "$ref": "#/components/responses/RateLimited" },
-          "500": { "$ref": "#/components/responses/ServerError" }
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/WebhooksUnavailable" }
         }
       }
     },
@@ -1928,7 +1952,8 @@
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "422": { "description": "Unknown worker name." },
           "429": { "$ref": "#/components/responses/RateLimited" },
-          "500": { "$ref": "#/components/responses/ServerError" }
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/WebhooksUnavailable" }
         }
       }
     },
@@ -1988,7 +2013,8 @@
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "429": { "$ref": "#/components/responses/RateLimited" },
-          "500": { "$ref": "#/components/responses/ServerError" }
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/WebhooksUnavailable" }
         }
       }
     },

@@ -13,6 +13,11 @@ namespace GuiBranco\ProjectsMonitor\Library;
 class WebhooksUnavailableException extends RequestException
 {
     /**
+     * The status code of a request that got no response (connection failure or timeout).
+     */
+    public const NO_RESPONSE_STATUS_CODE = -1;
+
+    /**
      * The status code received (-1 when there was no response).
      *
      * @var integer

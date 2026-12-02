@@ -114,6 +114,47 @@ class WebhooksEndpointTest extends TestCase
 
 
     /**
+     * Respond writes the data as JSON when the read succeeds.
+     *
+     * @return void
+     */
+    public function testRespondWritesTheDataAsJson(): void
+    {
+        $data = json_decode('{"workers":[],"total":0}', true);
+
+        ob_start();
+        $this->buildEndpoint()->respond(fn () => $data, self::RESOURCE);
+        $output = ob_get_clean();
+
+        $this->assertSame($data, json_decode($output, true));
+        $this->assertSame([], $this->reports);
+
+    }//end testRespondWritesTheDataAsJson()
+
+
+    /**
+     * Respond writes the unavailable body as JSON when the webhooks API is busy.
+     *
+     * @return void
+     */
+    public function testRespondWritesTheUnavailableBody(): void
+    {
+        $load = function (): never {
+            throw new WebhooksUnavailableException("No response", WebhooksUnavailableException::NO_RESPONSE_STATUS_CODE);
+        };
+
+        ob_start();
+        $this->buildEndpoint()->respond($load, self::RESOURCE);
+        $output = json_decode(ob_get_clean(), true);
+
+        $this->assertSame("Webhooks API unavailable", $output["error"]);
+        $this->assertCount(1, $this->reports);
+        $this->assertSame(-1, $this->reports[0]["context"]["status_code"]);
+
+    }//end testRespondWritesTheUnavailableBody()
+
+
+    /**
      * The exception keeps the status code it was given.
      *
      * @return void

@@ -8,14 +8,14 @@ use GuiBranco\ProjectsMonitor\Library\LogStream;
 class GStracciniBot
 {
     private const JOB_NAMES = [
-        "branches",
-        "comments",
-        "issues",
-        "pullRequests",
-        "pushes",
-        "repositories",
-        "workflowRuns",
-    ];
+                               "branches",
+                               "comments",
+                               "issues",
+                               "pullRequests",
+                               "pushes",
+                               "repositories",
+                               "workflowRuns",
+                              ];
 
     private $apiUrl;
 

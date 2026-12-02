@@ -8,6 +8,10 @@ use GuiBranco\Pancake\ShieldsIo;
 use GuiBranco\ProjectsMonitor\Library\Configuration;
 use GuiBranco\ProjectsMonitor\Library\LogStream;
 
+/**
+ * Client of the webhooks API (guibranco/webhooks): dashboard, processing
+ * state, workers, releases and workflow runs.
+ */
 class Webhooks
 {
     /**
@@ -22,6 +26,9 @@ class Webhooks
 
     private $request;
 
+    /**
+     * Loads the webhooks API URL and token from webhooks.secrets.php and builds the request headers.
+     */
     public function __construct()
     {
         global $webhooksApiToken, $webhooksApiUrl;
@@ -47,6 +54,16 @@ class Webhooks
         $this->request = new Request();
     }
 
+    /**
+     * Calls the webhooks API and returns the decoded body, logging the response to LogStream.
+     *
+     * @param string  $endpoint           The endpoint, relative to the API URL.
+     * @param string  $method             The HTTP method (get, post, put or delete).
+     * @param integer $expectedStatusCode The status code of a successful answer.
+     * @param mixed   $data               The body to send as JSON (post and put).
+     *
+     * @return mixed The decoded body.
+     */
     private function doRequest($endpoint, $method, $expectedStatusCode, $data = null)
     {
         $response = null;
@@ -76,9 +93,16 @@ class Webhooks
 
         $error = $response->getStatusCode() == -1 ? $response->getMessage() : $response->getBody();
         $error = (new ErrorText())->summarize((string) $error);
-        throw new RequestException("Webhooks API {$method} {$endpoint} failed. Code: {$response->getStatusCode()} - Error: {$error}");
+        throw (new WebhooksRequestFailure())->toException("Webhooks API {$method} {$endpoint} failed. Code: {$response->getStatusCode()} - Error: {$error}", (int) $response->getStatusCode());
     }
 
+    /**
+     * Reads the webhooks dashboard (feed, events, statistics).
+     *
+     * @param string $feedOptionsFilter The feed filter: all or mine.
+     *
+     * @return mixed The dashboard data.
+     */
     public function getDashboard($feedOptionsFilter)
     {
         $allowedFilters = ['all', 'mine'];
@@ -91,82 +115,172 @@ class Webhooks
         return $response;
     }
 
+    /**
+     * Reads one received webhook.
+     *
+     * @param integer $sequence The webhook sequence.
+     *
+     * @return mixed The webhook.
+     */
     public function getWebhook($sequence): mixed
     {
         return $this->doRequest("github/{$sequence}", "get", 200);
     }
 
+    /**
+     * Asks the webhooks API to process a webhook again.
+     *
+     * @param integer $sequence The webhook sequence.
+     *
+     * @return mixed The API answer.
+     */
     public function requestRerun($sequence): mixed
     {
         return $this->doRequest("github/workflow", "post", 201, ["sequence" => $sequence]);
     }
 
+    /**
+     * Asks the webhooks API to update a webhook.
+     *
+     * @param integer $sequence The webhook sequence.
+     *
+     * @return mixed The API answer.
+     */
     public function requestUpdate($sequence): mixed
     {
         return $this->doRequest("github/workflow", "put", 202, ["sequence" => $sequence]);
     }
 
+    /**
+     * Asks the webhooks API to delete a webhook.
+     *
+     * @param integer $sequence The webhook sequence.
+     *
+     * @return mixed The API answer.
+     */
     public function requestDelete($sequence): mixed
     {
         return $this->doRequest("github/workflow/{$sequence}", "delete", 202);
     }
 
+    /**
+     * Reads the processing state counts, by state then table.
+     *
+     * @return mixed The counts.
+     */
     public function getStatistics(): mixed
     {
         return $this->doRequest("processing-state", "get", 200);
     }
 
+    /**
+     * Reads the pull requests being processed.
+     *
+     * @return mixed The pull requests.
+     */
     public function getPullRequestsProcessing(): mixed
     {
         return $this->doRequest("pull-requests/processing", "get", 200);
     }
 
+    /**
+     * Reads the idle pull requests.
+     *
+     * @return mixed The pull requests.
+     */
     public function getPullRequestsIdle(): mixed
     {
         return $this->doRequest("pull-requests/idle", "get", 200);
     }
 
+    /**
+     * Reads the branches being processed.
+     *
+     * @return mixed The branches.
+     */
     public function getBranchesProcessing(): mixed
     {
         return $this->doRequest("branches/processing", "get", 200);
     }
 
+    /**
+     * Reads the comments being processed.
+     *
+     * @return mixed The comments.
+     */
     public function getCommentsProcessing(): mixed
     {
         return $this->doRequest("comments/processing", "get", 200);
     }
 
+    /**
+     * Reads the installations being processed.
+     *
+     * @return mixed The installations.
+     */
     public function getInstallationsProcessing(): mixed
     {
         return $this->doRequest("installations/processing", "get", 200);
     }
 
+    /**
+     * Reads the issues being processed.
+     *
+     * @return mixed The issues.
+     */
     public function getIssuesProcessing(): mixed
     {
         return $this->doRequest("issues/processing", "get", 200);
     }
 
+    /**
+     * Reads the pushes being processed.
+     *
+     * @return mixed The pushes.
+     */
     public function getPushesProcessing(): mixed
     {
         return $this->doRequest("pushes/processing", "get", 200);
     }
 
+    /**
+     * Reads the repositories being processed.
+     *
+     * @return mixed The repositories.
+     */
     public function getRepositoriesProcessing(): mixed
     {
         return $this->doRequest("repositories/processing", "get", 200);
     }
 
+    /**
+     * Reads the users being processed.
+     *
+     * @return mixed The users.
+     */
     public function getUsersProcessing(): mixed
     {
         return $this->doRequest("users/processing", "get", 200);
     }
 
+    /**
+     * Reads the webhooks workers as a table, with a Run button for the ones that can be triggered.
+     *
+     * @return mixed The table and the total.
+     */
     public function getWorkers(): mixed
     {
         $workers = $this->doRequest("workers", "get", 200);
         return $this->formatWorkersTable($workers);
     }
 
+    /**
+     * Triggers a run of a worker that has the http run mode.
+     *
+     * @param string $name The worker name, one of RUNNABLE_WORKER_NAMES.
+     *
+     * @return mixed The API answer.
+     */
     public function runWorker($name): mixed
     {
         if (!in_array($name, self::RUNNABLE_WORKER_NAMES, true)) {
@@ -187,6 +301,13 @@ class Webhooks
         return $this->formatReleasesTable($releases);
     }
 
+    /**
+     * Builds the releases table, with a header row and a status badge per release.
+     *
+     * @param array $releases The releases from the webhooks API.
+     *
+     * @return array The table and the total.
+     */
     private function formatReleasesTable(array $releases): array
     {
         $header = ["Repository", "Release", "Tag", "Created At", "Workflow Status", "Workflow Runs", "Failed Runs", "Actions"];
@@ -218,6 +339,13 @@ class Webhooks
         return ["releases" => $rows, "total" => count($releases)];
     }
 
+    /**
+     * Builds the shields.io badge of a release workflow status.
+     *
+     * @param string $status The status: Successful, Failed or Pending.
+     *
+     * @return string The badge image tag.
+     */
     private function releaseStatusBadge(string $status): string
     {
         $styles = [
@@ -312,6 +440,13 @@ class Webhooks
         return ["statusCode" => $statusCode, "body" => json_decode($response->getBody(), true)];
     }
 
+    /**
+     * Builds the workers table, with a header row and a Run button per triggerable worker.
+     *
+     * @param array $workers The workers from the webhooks API.
+     *
+     * @return array The table and the total.
+     */
     private function formatWorkersTable(array $workers): array
     {
         $header = ["Worker", "Description", "Run Modes", "Sleep (s)", "Memory Limit", "Systemd Service", "Actions"];

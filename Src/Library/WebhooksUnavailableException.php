@@ -12,7 +12,6 @@ namespace GuiBranco\ProjectsMonitor\Library;
  */
 class WebhooksUnavailableException extends RequestException
 {
-
     /**
      * The status code received (-1 when there was no response).
      *

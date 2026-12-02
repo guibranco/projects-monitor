@@ -1498,6 +1498,7 @@ export class DataDisplayManager {
       "github_pushes",
       "github_repositories",
       "github_users",
+      "github_workflow_runs",
     ];
 
     const header = ["Table", ...states, "Total"];

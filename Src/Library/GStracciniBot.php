@@ -14,6 +14,7 @@ class GStracciniBot
         "pullRequests",
         "pushes",
         "repositories",
+        "workflowRuns",
     ];
 
     private $apiUrl;

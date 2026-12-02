@@ -134,14 +134,19 @@ export class GitHubApiProxyMap {
       this.shadow = host.attachShadow({ mode: "open" });
     }
 
-    return { shadow: this.shadow, message: this.message };
+    const parts = { shadow: this.shadow, message: this.message };
+    return parts;
   }
 
   /**
-   * Drops any answer still pending, e.g. when the range changes before the
-   * section's next load starts.
+   * Records a newly selected range and drops any answer still pending for
+   * the old one, so neither a late answer nor a theme reload before the
+   * section's next load can draw the deselected range.
+   *
+   * @param {string} range - The newly selected range key.
    */
-  invalidate() {
+  invalidate(range) {
+    this.range = range;
     this.sequence++;
   }
 

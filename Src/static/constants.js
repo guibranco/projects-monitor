@@ -38,6 +38,7 @@ export const API_ENDPOINTS = {
   CLOUDFLARE_WORKERS: "api/v1/cloudflare-workers",
   THROTTLED_REPOSITORIES: "api/v1/throttled-repositories",
   GITHUB_API_PROXY: "api/v1/github-api-proxy",
+  GITHUB_API_PROXY_MAP: "api/v1/github-api-proxy/map",
   QUEUES: "api/v1/queues",
   QUEUES_PURGE: "api/v1/queues/purge",
   DOMAINS: "api/v1/domains",

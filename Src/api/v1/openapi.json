@@ -1071,6 +1071,80 @@
         }
       }
     },
+    "/api/v1/github-api-proxy/map": {
+      "get": {
+        "summary": "Flow map of GitHub API calls through github-api-proxy",
+        "description": "SVG flow (Sankey) diagram drawn by github-api-proxy (GET /api/v1/map.svg) for the selected range: calling host (allow-list host name) → user agent → GitHub endpoint family, ribbon width = requests, colour = calling host, ⚠ on bars with 5% or more errors. Fetched server-side with the proxy's bearer token and returned without a background; reusable for 60 seconds.",
+        "operationId": "getGitHubApiProxyMap",
+        "tags": [
+          "GitHub"
+        ],
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "description": "Time range; anything else falls back to 24h.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d",
+                "90d"
+              ],
+              "default": "24h"
+            }
+          },
+          {
+            "name": "theme",
+            "in": "query",
+            "required": false,
+            "description": "Colours for the dashboard theme.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "default": "dark"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The flow map.",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in or session expired."
+          },
+          "502": {
+            "description": "github-api-proxy unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "GitHub API proxy flow map unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/broker-usage": {
       "get": {
         "summary": "WebhooksHandler broker usage for the current month",

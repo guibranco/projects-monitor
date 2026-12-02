@@ -280,4 +280,103 @@ class GitHubApiProxyTest extends TestCase
     }//end testMissingDataIsALoadFailure()
 
 
+    /**
+     * A Request mock answering one flow map call, recording its URL and headers.
+     *
+     * @param Response $response Answer.
+     * @param array    $seen     Receives 'url' and 'headers'.
+     *
+     * @return Request
+     */
+    private function mapRequest(Response $response, array &$seen): Request
+    {
+        $builder = $this->getMockBuilder(Request::class);
+        $builder->disableOriginalConstructor();
+        $builder->onlyMethods(['get']);
+        $request = $builder->getMock();
+        $request->method('get')->willReturnCallback(
+            function (string $url, array $headers) use ($response, &$seen): Response {
+                $seen = [
+                         'url'     => $url,
+                         'headers' => $headers,
+                        ];
+
+                return $response;
+            }
+        );
+
+        return $request;
+
+    }//end mapRequest()
+
+
+    /**
+     * The flow map asks the proxy for the range and theme, without a
+     * background, as SVG, and returns the document unchanged.
+     *
+     * @return void
+     */
+    public function testGetFlowMapReturnsTheSvg(): void
+    {
+        $seen  = [];
+        $svg   = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>';
+        $proxy = $this->proxyWith($this->mapRequest($this->responseWith(200, $svg), $seen));
+
+        $this->assertSame($svg, $proxy->getFlowMap(new GitHubApiProxyRange('7d'), 'light'));
+        $this->assertSame(self::API_URL.'api/v1/map.svg?period=7d&theme=light&transparent=true', $seen['url']);
+        $this->assertSame(['Authorization: Bearer test-token', 'Accept: image/svg+xml'], $seen['headers']);
+
+    }//end testGetFlowMapReturnsTheSvg()
+
+
+    /**
+     * Anything but "light" is drawn dark, the dashboard default; the range defaults to 24h.
+     *
+     * @return void
+     */
+    public function testGetFlowMapDefaultsToDarkAnd24h(): void
+    {
+        $seen  = [];
+        $proxy = $this->proxyWith($this->mapRequest($this->responseWith(200, '<?xml version="1.0"?><svg></svg>'), $seen));
+
+        $proxy->getFlowMap(null, 'neon');
+        $this->assertSame(self::API_URL.'api/v1/map.svg?period=24h&theme=dark&transparent=true', $seen['url']);
+
+    }//end testGetFlowMapDefaultsToDarkAnd24h()
+
+
+    /**
+     * A non-200 answer is a load failure carrying the status.
+     *
+     * @return void
+     */
+    public function testGetFlowMapNon200IsALoadFailure(): void
+    {
+        $seen  = [];
+        $proxy = $this->proxyWith($this->mapRequest($this->responseWith(401, '{"error":"unauthorized"}'), $seen));
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('(401)');
+        $proxy->getFlowMap();
+
+    }//end testGetFlowMapNon200IsALoadFailure()
+
+
+    /**
+     * A 200 that is not an SVG document (e.g. an HTML error page) is refused.
+     *
+     * @return void
+     */
+    public function testGetFlowMapRefusesNonSvg(): void
+    {
+        $seen  = [];
+        $proxy = $this->proxyWith($this->mapRequest($this->responseWith(200, '<html><body>oops</body></html>'), $seen));
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('not an SVG document');
+        $proxy->getFlowMap();
+
+    }//end testGetFlowMapRefusesNonSvg()
+
+
 }//end class

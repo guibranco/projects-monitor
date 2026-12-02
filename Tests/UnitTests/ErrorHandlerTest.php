@@ -4,6 +4,7 @@ use PHPUnit\Framework\TestCase;
 use GuiBranco\ProjectsMonitor\Library\ErrorHandler;
 use GuiBranco\ProjectsMonitor\Library\ErrorReporter;
 use GuiBranco\ProjectsMonitor\Library\RequestException;
+use GuiBranco\ProjectsMonitor\Library\WebhooksUnavailableException;
 
 /**
  * Tests what ErrorHandler reports for warnings, uncaught exceptions and
@@ -161,6 +162,37 @@ class ErrorHandlerTest extends TestCase
         $this->assertSame($exception, $this->reports[0]["context"]["exception"]);
 
     }//end testHandleExceptionReportsCritical()
+
+
+    /**
+     * A temporarily unavailable webhooks API is reported once as a warning and
+     * answered with a JSON 503, not as a critical.
+     *
+     * @return void
+     */
+    public function testHandleExceptionReportsUnavailableWebhooksAsWarning(): void
+    {
+        $exception = new WebhooksUnavailableException("Webhooks API get processing-state failed. Code: 503 - Error: <html><body><p>busy</p></body></html>", 503);
+        $this->expectOutputRegex('/"error":"Webhooks API unavailable"/');
+
+        $handler = $this->buildHandler();
+        $handler->handleException($exception);
+
+        $uncaught            = [];
+        $uncaught["type"]    = E_ERROR;
+        $uncaught["message"] = "Uncaught WebhooksUnavailableException: busy";
+        $uncaught["file"]    = "/x/webhooks-statistics.php";
+        $uncaught["line"]    = 9;
+        $handler->reportFatal($uncaught);
+
+        $this->assertCount(1, $this->reports);
+        $this->assertSame("warning", $this->reports[0]["level"]);
+        $this->assertSame(503, $this->reports[0]["context"]["status_code"]);
+        $this->assertSame(self::SCRIPT, $this->reports[0]["context"]["script"]);
+        $this->assertSame("Webhooks API get processing-state failed. Code: 503 - Error: busy", $this->reports[0]["context"]["reason"]);
+        $this->assertSame($exception, $this->reports[0]["context"]["exception"]);
+
+    }//end testHandleExceptionReportsUnavailableWebhooksAsWarning()
 
 
     /**

@@ -93,32 +93,8 @@ class Webhooks
 
         $error = $response->getStatusCode() == -1 ? $response->getMessage() : $response->getBody();
         $error = (new ErrorText())->summarize((string) $error);
-        $statusCode = (int) $response->getStatusCode();
-        if ($this->isTransientStatusCode($statusCode) === true) {
-            throw new WebhooksUnavailableException("Webhooks API {$method} {$endpoint} failed. Code: {$statusCode} - Error: {$error}", $statusCode);
-        }
-
-        throw new RequestException("Webhooks API {$method} {$endpoint} failed. Code: {$response->getStatusCode()} - Error: {$error}");
+        throw (new WebhooksRequestFailure())->toException("Webhooks API {$method} {$endpoint} failed. Code: {$response->getStatusCode()} - Error: {$error}", (int) $response->getStatusCode());
     }
-
-    /**
-     * Whether a status code means "try again later": no response or timeout
-     * (-1), or a 502/503/504 from the webhooks API or the web server in front of it.
-     *
-     * @param integer $statusCode The status code (-1 when there was no response).
-     *
-     * @return boolean
-     */
-    private function isTransientStatusCode(int $statusCode): bool
-    {
-        if ($statusCode === WebhooksUnavailableException::NO_RESPONSE_STATUS_CODE) {
-            return true;
-        }
-
-        return $statusCode >= 502 && $statusCode <= 504;
-
-    }//end isTransientStatusCode()
-
 
     /**
      * Reads the webhooks dashboard (feed, events, statistics).

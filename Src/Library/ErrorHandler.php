@@ -5,7 +5,10 @@ namespace GuiBranco\ProjectsMonitor\Library;
 /**
  * Last-resort reporting for whatever a script does not handle itself:
  *
- * - uncaught exceptions: on the web, reported as critical then a JSON 500;
+ * - uncaught exceptions: on the web, reported as critical then a JSON 500,
+ *   except a temporarily unavailable webhooks API (WebhooksUnavailableException),
+ *   reported as a warning then a JSON 503 with Retry-After, since the next
+ *   dashboard poll usually works;
  *   on the CLI, left to PHP (standard log line, exit code 255) and reported
  *   from the shutdown function, so cron and health checks still see the failure;
  * - PHP warnings (e.g. "Undefined array key"): reported once per location and request;
@@ -26,6 +29,11 @@ class ErrorHandler
      * Error levels that end the script, reported at shutdown.
      */
     public const FATAL_LEVELS = (E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR);
+
+    /**
+     * Seconds a client should wait before asking again after a 503.
+     */
+    public const RETRY_AFTER_SECONDS = 30;
 
     /**
      * Whether the handlers were registered.
@@ -123,7 +131,8 @@ class ErrorHandler
 
 
     /**
-     * Reports an uncaught exception and answers web requests with a JSON 500.
+     * Reports an uncaught exception and answers web requests with a JSON 500
+     * (a JSON 503 when the webhooks API is temporarily unavailable).
      *
      * @param \Throwable $exception The exception.
      *
@@ -131,6 +140,11 @@ class ErrorHandler
      */
     public function handleException(\Throwable $exception): void
     {
+        if ($exception instanceof WebhooksUnavailableException) {
+            $this->handleWebhooksUnavailable($exception);
+            return;
+        }
+
         $reason  = (new ErrorText())->summarize($exception->getMessage());
         $context = [];
         $context["exception_class"] = get_class($exception);
@@ -152,6 +166,39 @@ class ErrorHandler
         echo json_encode($response);
 
     }//end handleException()
+
+
+    /**
+     * Reports a temporarily unavailable webhooks API as a warning and answers
+     * with a JSON 503 and Retry-After. The dashboard loader drops non-200
+     * answers, so the section keeps its last data until the next poll.
+     *
+     * @param WebhooksUnavailableException $exception The exception.
+     *
+     * @return void
+     */
+    private function handleWebhooksUnavailable(WebhooksUnavailableException $exception): void
+    {
+        $context = [];
+        $context["script"]      = $this->script;
+        $context["status_code"] = $exception->getStatusCode();
+        $context["reason"]      = (new ErrorText())->summarize($exception->getMessage());
+        $context["exception"]   = $exception;
+        $this->reporter->warning("Webhooks API unavailable in {script}: {reason}", $context, $this->category);
+        $this->exceptionReported = true;
+
+        if (headers_sent() === false) {
+            http_response_code(503);
+            header("Content-Type: application/json; charset=UTF-8");
+            header(sprintf("Retry-After: %d", self::RETRY_AFTER_SECONDS));
+        }
+
+        $response = [];
+        $response["error"]    = "Webhooks API unavailable";
+        $response["trace_id"] = (new LogStream())->getTraceId();
+        echo json_encode($response);
+
+    }//end handleWebhooksUnavailable()
 
 
     /**

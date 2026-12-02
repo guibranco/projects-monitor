@@ -4,6 +4,7 @@ require_once 'session_validator.php';
 require_once '../../vendor/autoload.php';
 
 use GuiBranco\ProjectsMonitor\Library\Webhooks;
-use GuiBranco\ProjectsMonitor\Library\WebhooksEndpoint;
 
-(new WebhooksEndpoint())->respond(fn () => (new Webhooks())->getCommentsProcessing(), "comments/processing");
+$webhooks = new Webhooks();
+$data = $webhooks->getCommentsProcessing();
+echo json_encode($data);

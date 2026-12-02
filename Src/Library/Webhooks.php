@@ -76,6 +76,11 @@ class Webhooks
 
         $error = $response->getStatusCode() == -1 ? $response->getMessage() : $response->getBody();
         $error = (new ErrorText())->summarize((string) $error);
+        $statusCode = (int) $response->getStatusCode();
+        if (WebhooksUnavailableException::isTransient($statusCode)) {
+            throw new WebhooksUnavailableException("Webhooks API {$method} {$endpoint} failed. Code: {$statusCode} - Error: {$error}", $statusCode);
+        }
+
         throw new RequestException("Webhooks API {$method} {$endpoint} failed. Code: {$response->getStatusCode()} - Error: {$error}");
     }
 

@@ -54,8 +54,7 @@ export function sanitiseSvg(text) {
   const doc = new DOMParser().parseFromString(text, "image/svg+xml");
   const root = doc.documentElement;
   if (
-    !root ||
-    root.namespaceURI !== SVG_NS ||
+    root?.namespaceURI !== SVG_NS ||
     root.localName !== "svg" ||
     doc.getElementsByTagName("parsererror").length
   ) {
@@ -101,7 +100,7 @@ export function sanitiseSvg(text) {
  * @returns {"light"|"dark"}
  */
 function currentTheme() {
-  return document.documentElement.getAttribute("data-bs-theme") === "light"
+  return document.documentElement.dataset.bsTheme === "light"
     ? "light"
     : "dark";
 }
@@ -226,7 +225,8 @@ export class GitHubApiProxyMap {
 
     this.observer = new MutationObserver(() => {
       if (this.range) {
-        this.load(this.range);
+        // load() handles its own failures, so nothing is left to await.
+        void this.load(this.range);
       }
     });
     this.observer.observe(document.documentElement, {

@@ -658,7 +658,8 @@ export class DataDisplayManager {
     }
 
     // The flow map comes straight from the proxy, so it loads even when the stats call failed.
-    this.gitHubApiProxyMap.load(getGitHubApiProxyRange());
+    // load() handles its own failures, so nothing is left to await.
+    void this.gitHubApiProxyMap.load(getGitHubApiProxyRange());
 
     const caption = document.getElementById("github_api_proxy_caption");
     if (caption) {

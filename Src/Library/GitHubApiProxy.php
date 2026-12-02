@@ -11,6 +11,7 @@ namespace GuiBranco\ProjectsMonitor\Library;
  */
 class GitHubApiProxy extends BearerTokenApiClient
 {
+
     /**
      * Total transfer timeout per call, in seconds; even if all seven calls
      * of one refresh ran to the limit, they would end inside the
@@ -88,7 +89,7 @@ class GitHubApiProxy extends BearerTokenApiClient
      *
      * @throws RequestException When any stats call fails.
      */
-    public function getDashboard(?GitHubApiProxyRange $range = null): array
+    public function getDashboard(?GitHubApiProxyRange $range=null): array
     {
         $range  = ($range ?? new GitHubApiProxyRange());
         $period = 'period='.$range->period();
@@ -116,16 +117,15 @@ class GitHubApiProxy extends BearerTokenApiClient
      * user agent → GitHub endpoint, drawn by the proxy (GET /api/v1/map.svg)
      * without a background so the dashboard's own surface shows through.
      *
-     * @param GitHubApiProxyRange|null $range Time range; defaults to the last 24 hours.
-     * @param string                   $theme "light" or "dark" (anything else is "dark", the dashboard default).
+     * @param GitHubApiProxyRange $range Time range.
+     * @param string              $theme "light" or "dark" (anything else is "dark", the dashboard default).
      *
      * @return string The SVG document.
      *
      * @throws RequestException When the call fails or the answer is not an SVG.
      */
-    public function getFlowMap(?GitHubApiProxyRange $range = null, string $theme = 'dark'): string
+    public function getFlowMap(GitHubApiProxyRange $range, string $theme): string
     {
-        $range = ($range ?? new GitHubApiProxyRange());
         if ($theme !== 'light') {
             $theme = 'dark';
         }
@@ -162,7 +162,7 @@ class GitHubApiProxy extends BearerTokenApiClient
             );
         }
 
-        $problem = self::unsafeSvgReason($body);
+        $problem = (new SvgSafety())->refusalReason($body);
         if ($problem !== null) {
             throw new RequestException(
                 'GitHub API proxy flow map refused ('.$problem.'): GET '.$endpoint
@@ -172,160 +172,6 @@ class GitHubApiProxy extends BearerTokenApiClient
         return $body;
 
     }//end getFlowMap()
-
-
-    /**
-     * Elements an SVG shown on the dashboard must not contain: anything that
-     * runs script, embeds other documents or links elsewhere.
-     */
-    private const UNSAFE_SVG_ELEMENTS = [
-                                         'script',
-                                         'foreignobject',
-                                         'iframe',
-                                         'object',
-                                         'embed',
-                                         'a',
-                                         'use',
-                                         'image',
-                                         'handler',
-                                         'listener',
-                                        ];
-
-
-    /**
-     * Why an SVG document is unsafe to serve to the dashboard, or null when it
-     * is safe: it must parse as XML without a DOCTYPE (no entities), have an
-     * <svg> root, and carry no active elements, event handlers, links or
-     * styles that load or run anything. The proxy draws none of these; this
-     * keeps a compromised or misconfigured upstream from reaching the page.
-     *
-     * @param string $svg SVG document.
-     *
-     * @return string|null
-     */
-    public static function unsafeSvgReason(string $svg): ?string
-    {
-        if (stripos($svg, '<!DOCTYPE') !== false || stripos($svg, '<!ENTITY') !== false) {
-            return 'DOCTYPE or entity declarations are not allowed';
-        }
-
-        $root = self::parseSvgRoot($svg);
-        if ($root === null) {
-            return 'not well-formed SVG';
-        }
-
-        $reason = self::unsafeElementReason($root);
-        foreach ($root->getElementsByTagName('*') as $element) {
-            $reason = ($reason ?? self::unsafeElementReason($element));
-        }
-
-        return $reason;
-
-    }//end unsafeSvgReason()
-
-
-    /**
-     * Parses an SVG document without network access and returns its <svg>
-     * root, or null when it is not well-formed or has another root.
-     *
-     * @param string $svg SVG document.
-     *
-     * @return \DOMElement|null
-     */
-    private static function parseSvgRoot(string $svg): ?\DOMElement
-    {
-        $previous = libxml_use_internal_errors(true);
-        $document = new \DOMDocument();
-        $loaded   = $document->loadXML($svg, LIBXML_NONET);
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
-
-        $root = $document->documentElement;
-        if ($loaded === false || $root === null || strtolower($root->localName) !== 'svg') {
-            return null;
-        }
-
-        return $root;
-
-    }//end parseSvgRoot()
-
-
-    /**
-     * Why one element is unsafe (its name, a style that loads content, or an
-     * unsafe attribute), or null when it is safe.
-     *
-     * @param \DOMElement $element Element.
-     *
-     * @return string|null
-     */
-    private static function unsafeElementReason(\DOMElement $element): ?string
-    {
-        $name = strtolower($element->localName);
-        if (in_array($name, self::UNSAFE_SVG_ELEMENTS, true) === true) {
-            return 'element <'.$name.'>';
-        }
-
-        if ($name === 'style' && self::isActiveStyle($element->textContent) === true) {
-            return 'style loads external content';
-        }
-
-        $reason = null;
-        foreach ($element->attributes as $attribute) {
-            $reason = ($reason ?? self::unsafeAttributeReason($attribute));
-        }
-
-        return $reason;
-
-    }//end unsafeElementReason()
-
-
-    /**
-     * Why one attribute is unsafe (an event handler, a link or source, or a
-     * style that loads content), or null when it is safe.
-     *
-     * @param \DOMAttr $attribute Attribute.
-     *
-     * @return string|null
-     */
-    private static function unsafeAttributeReason(\DOMAttr $attribute): ?string
-    {
-        $name = strtolower($attribute->nodeName);
-        if (str_starts_with($name, 'on') === true || in_array($name, ['href', 'xlink:href', 'src'], true) === true) {
-            return 'attribute '.$name;
-        }
-
-        if ($name === 'style' && self::isActiveStyle($attribute->value) === true) {
-            return 'style loads external content';
-        }
-
-        return null;
-
-    }//end unsafeAttributeReason()
-
-
-    /**
-     * Whether CSS text could load or run anything: url(), expression(),
-     * javascript:, any at-rule other than @media (e.g. @import, @font-face),
-     * or any backslash escape, which CSS lets spell those constructs in
-     * disguise (@im\port). The proxy's styles use none of them.
-     *
-     * @param string $css CSS text.
-     *
-     * @return boolean
-     */
-    private static function isActiveStyle(string $css): bool
-    {
-        if (str_contains($css, '\\') === true) {
-            return true;
-        }
-
-        if (preg_match('/url\s*\(|expression\s*\(|javascript:/i', $css) === 1) {
-            return true;
-        }
-
-        return preg_match('/@(?!media\b)/i', $css) === 1;
-
-    }//end isActiveStyle()
 
 
 }//end class

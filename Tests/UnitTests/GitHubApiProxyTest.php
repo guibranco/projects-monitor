@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
  */
 class GitHubApiProxyTest extends TestCase
 {
+
     private const API_URL = 'https://api.github-proxy.example.test/';
 
     /**
@@ -67,7 +68,7 @@ class GitHubApiProxyTest extends TestCase
      *
      * @return Response
      */
-    private function responseWith(int $status, string $body = '', string $message = ''): Response
+    private function responseWith(int $status, string $body='', string $message=''): Response
     {
         $builder = $this->getMockBuilder(Response::class);
         $builder->disableOriginalConstructor();
@@ -329,7 +330,7 @@ class GitHubApiProxyTest extends TestCase
 
 
     /**
-     * Anything but "light" is drawn dark, the dashboard default; the range defaults to 24h.
+     * Anything but "light" is drawn dark, the dashboard default.
      *
      * @return void
      */
@@ -338,7 +339,7 @@ class GitHubApiProxyTest extends TestCase
         $seen  = [];
         $proxy = $this->proxyWith($this->mapRequest($this->responseWith(200, '<?xml version="1.0"?><svg></svg>'), $seen));
 
-        $proxy->getFlowMap(null, 'neon');
+        $proxy->getFlowMap(new GitHubApiProxyRange(), 'neon');
         $this->assertSame(self::API_URL.'api/v1/map.svg?period=24h&theme=dark&transparent=true', $seen['url']);
 
     }//end testGetFlowMapDefaultsToDarkAnd24h()
@@ -356,7 +357,7 @@ class GitHubApiProxyTest extends TestCase
 
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage('(401)');
-        $proxy->getFlowMap();
+        $proxy->getFlowMap(new GitHubApiProxyRange(), 'dark');
 
     }//end testGetFlowMapNon200IsALoadFailure()
 
@@ -373,101 +374,9 @@ class GitHubApiProxyTest extends TestCase
 
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage('not an SVG document');
-        $proxy->getFlowMap();
+        $proxy->getFlowMap(new GitHubApiProxyRange(), 'dark');
 
     }//end testGetFlowMapRefusesNonSvg()
-
-
-    /**
-     * A flow map shaped like the proxy's output (styles, titles, ribbons,
-     * animated dots) is accepted.
-     *
-     * @return void
-     */
-    public function testUnsafeSvgReasonAcceptsTheProxyMap(): void
-    {
-        $svg = '<svg xmlns="http://www.w3.org/2000/svg" class="gapm gapm-dark" viewBox="0 0 980 400" role="img" aria-labelledby="gapm-title"><title id="gapm-title">GitHub API traffic</title><style>.gapm-ribbon{fill:none;stroke:var(--gapm-c)}</style><g class="gapm-flow"><title>node1 → bot → /repos/*/pulls: 3 requests</title><path class="gapm-ribbon" d="M1 2 C3 4 5 6 7 8" stroke-width="2"/></g><circle class="gapm-dot" r="3"><animateMotion dur="3s" begin="-1s" repeatCount="indefinite" path="M1 2 L3 4"/></circle><text x="1" y="2">&lt;script&gt;</text></svg>';
-
-        $this->assertNull(GitHubApiProxy::unsafeSvgReason($svg));
-
-    }//end testUnsafeSvgReasonAcceptsTheProxyMap()
-
-
-    /**
-     * Documents that could run script, load something or declare entities are refused.
-     *
-     * @return array<string, array{0: string, 1: string}>
-     */
-    public static function unsafeSvgProvider(): array
-    {
-        $namespace = 'xmlns="http://www.w3.org/2000/svg"';
-
-        return [
-                'script element'       => [
-                                           '<svg '.$namespace.'><script>alert(1)</script></svg>',
-                                           'element <script>',
-                                          ],
-                'foreignObject'        => [
-                                           '<svg '.$namespace.'><foreignObject><div/></foreignObject></svg>',
-                                           'element <foreignobject>',
-                                          ],
-                'event handler'        => [
-                                           '<svg '.$namespace.' onload="alert(1)"></svg>',
-                                           'attribute onload',
-                                          ],
-                'link'                 => [
-                                           '<svg '.$namespace.' xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="javascript:x"><text>t</text></a></svg>',
-                                           'element <a>',
-                                          ],
-                'href attribute'       => [
-                                           '<svg '.$namespace.'><rect href="https://example.test"/></svg>',
-                                           'attribute href',
-                                          ],
-                'style with url()'     => [
-                                           '<svg '.$namespace.'><style>rect{fill:url(https://example.test/x)}</style></svg>',
-                                           'style loads external content',
-                                          ],
-                'inline style @import' => [
-                                           '<svg '.$namespace.'><rect style="@import \'x.css\'"/></svg>',
-                                           'style loads external content',
-                                          ],
-                'escaped @import'      => [
-                                           '<svg '.$namespace.'><style>@im\\port "https://example.test/x.css";</style></svg>',
-                                           'style loads external content',
-                                          ],
-                '@font-face'           => [
-                                           '<svg '.$namespace.'><style>@font-face{font-family:x}</style></svg>',
-                                           'style loads external content',
-                                          ],
-                'doctype'              => [
-                                           '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><svg '.$namespace.'>&x;</svg>',
-                                           'DOCTYPE or entity declarations are not allowed',
-                                          ],
-                'malformed'            => [
-                                           '<svg '.$namespace.'><g></svg>',
-                                           'not well-formed SVG',
-                                          ],
-                'not an svg root'      => [
-                                           '<html><body/></html>',
-                                           'not well-formed SVG',
-                                          ],
-               ];
-
-    }//end unsafeSvgProvider()
-
-
-    /**
-     * @param string $svg    Document.
-     * @param string $reason Expected reason.
-     *
-     * @return void
-     */
-    #[\PHPUnit\Framework\Attributes\DataProvider('unsafeSvgProvider')]
-    public function testUnsafeSvgReasonRefusesActiveContent(string $svg, string $reason): void
-    {
-        $this->assertSame($reason, GitHubApiProxy::unsafeSvgReason($svg));
-
-    }//end testUnsafeSvgReasonRefusesActiveContent()
 
 
     /**
@@ -483,9 +392,26 @@ class GitHubApiProxyTest extends TestCase
 
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage('flow map refused (element <script>)');
-        $proxy->getFlowMap();
+        $proxy->getFlowMap(new GitHubApiProxyRange(), 'dark');
 
     }//end testGetFlowMapRefusesActiveContent()
+
+
+    /**
+     * A transport failure reports the client's message, not an empty body.
+     *
+     * @return void
+     */
+    public function testGetFlowMapTransportFailureReportsTheMessage(): void
+    {
+        $seen  = [];
+        $proxy = $this->proxyWith($this->mapRequest($this->responseWith(-1, '', 'Connection timed out'), $seen));
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('(-1): Connection timed out');
+        $proxy->getFlowMap(new GitHubApiProxyRange(), 'dark');
+
+    }//end testGetFlowMapTransportFailureReportsTheMessage()
 
 
 }//end class

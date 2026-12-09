@@ -12,8 +12,6 @@ use GuiBranco\ProjectsMonitor\Library\RequestException;
  */
 class CloudAmqpDiscoveryTest extends CloudAmqpTestCase
 {
-
-
     /**
      * Every instance is read, ordered by id, and every request carries the
      * key as the Basic auth password.

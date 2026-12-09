@@ -13,6 +13,13 @@ class RabbitMq
     private const SECRETS_FILE = __DIR__."/../secrets/rabbitMq.secrets.php";
 
     /**
+     * The variables of each secrets file read, by file.
+     *
+     * @var array
+     */
+    private static $secrets = [];
+
+    /**
      * Connection strings set by hand in the secrets file (local brokers, CI).
      *
      * @var array
@@ -55,7 +62,7 @@ class RabbitMq
         $config = new Configuration();
         $config->init();
 
-        if (!file_exists(self::SECRETS_FILE)) {
+        if (file_exists(self::SECRETS_FILE) === false) {
             throw new SecretsFileNotFoundException("File not found: rabbitMq.secrets.php");
         }
 
@@ -70,8 +77,8 @@ class RabbitMq
     }
 
     /**
-     * The variables the secrets file defines, read in their own scope so
-     * every instance sees them (no require_once, no globals).
+     * The variables the secrets file defines, read once per process in
+     * their own scope and kept, so every instance sees them (no globals).
      *
      * @param string $secretsFile The secrets file.
      *
@@ -79,9 +86,28 @@ class RabbitMq
      */
     private static function readSecrets(string $secretsFile): array
     {
-        require $secretsFile;
+        if (isset(self::$secrets[$secretsFile]) === false) {
+            self::$secrets[$secretsFile] = self::includeSecrets($secretsFile);
+        }
 
-        return get_defined_vars();
+        return self::$secrets[$secretsFile];
+    }
+
+    /**
+     * Includes the secrets file and returns the variables it defines.
+     *
+     * @param string $secretsFile The secrets file.
+     *
+     * @return array The variables, by name.
+     */
+    private static function includeSecrets(string $secretsFile): array
+    {
+        include_once $secretsFile;
+
+        $variables = get_defined_vars();
+        unset($variables["secretsFile"]);
+
+        return $variables;
     }
 
     /**

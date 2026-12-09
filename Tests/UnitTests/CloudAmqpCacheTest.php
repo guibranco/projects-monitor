@@ -10,6 +10,8 @@ use GuiBranco\ProjectsMonitor\Library\CloudAmqp;
  */
 class CloudAmqpCacheTest extends CloudAmqpTestCase
 {
+
+
     /**
      * A fresh cache spares the API and serves exactly what was discovered.
      *

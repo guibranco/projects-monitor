@@ -12,14 +12,21 @@ use GuiBranco\Pancake\Response;
  *
  * The URLs are cached for CACHE_TTL_SECONDS, since the dashboard asks for the
  * queues every minute and each refresh would otherwise cost one request per
- * instance plus the listing. When the API cannot be read, a stale cache is
- * served rather than no broker at all.
+ * instance plus the listing. When an instance cannot be read, the previous
+ * list (or the partial one when there is none) is served and retried after
+ * PARTIAL_TTL_SECONDS; when the API cannot be listed, a stale cache is served
+ * rather than no broker at all. The cache belongs to the API key that filled
+ * it, so changing the key discards it.
  */
 class CloudAmqp
 {
     public const API_URL = "https://customer.cloudamqp.com/api";
 
     public const CACHE_TTL_SECONDS = 3600;
+
+    public const PARTIAL_TTL_SECONDS = 300;
+
+    public const REQUEST_TIMEOUT_SECONDS = 10;
 
     public const CACHE_FILE = __DIR__."/../cache/cloudamqp_instances.json";
 
@@ -51,24 +58,37 @@ class CloudAmqp
      */
     private $apiUrl;
 
+    /**
+     * A hash of the API URL and key, stored with the cache to tie it to them.
+     *
+     * @var string
+     */
+    private $identity;
+
 
     /**
      * Builds the client for the given API key.
      *
      * @param string       $apiKey    The CloudAMQP customer API key.
-     * @param Request|null $request   The HTTP client, a new one when null.
+     * @param Request|null $request   The HTTP client, a new one with a timeout when null.
      * @param string       $cachePath The cache file (CACHE_FILE for the dashboard).
      * @param string       $apiUrl    The base URL of the API.
      */
     public function __construct(
         string $apiKey,
-        ?Request $request = null,
-        string $cachePath = self::CACHE_FILE,
-        string $apiUrl = self::API_URL
+        ?Request $request=null,
+        string $cachePath=self::CACHE_FILE,
+        string $apiUrl=self::API_URL
     ) {
-        $this->request   = ($request ?? new Request());
+        if ($request === null) {
+            $request = new Request();
+            $request->setTimeout(self::REQUEST_TIMEOUT_SECONDS);
+        }
+
+        $this->request   = $request;
         $this->cachePath = $cachePath;
         $this->apiUrl    = rtrim($apiUrl, "/");
+        $this->identity  = hash("sha256", "{$this->apiUrl}|{$apiKey}");
 
         // Basic auth: empty username, the API key as the password.
         $this->headers   = [];
@@ -97,7 +117,7 @@ class CloudAmqp
         }
 
         try {
-            [$urls, $complete] = $this->fetchConnectionStrings();
+            $discovery = $this->fetchConnectionStrings();
         } catch (RequestException $exception) {
             if ($cached !== null) {
                 return $cached["urls"];
@@ -106,12 +126,19 @@ class CloudAmqp
             throw $exception;
         }
 
-        // A partial answer is served but not cached, so the next call retries
-        // the instances that failed.
-        if ($complete === true) {
-            $this->writeCache($urls);
+        if ($discovery["complete"] === true) {
+            $this->writeCache($discovery["urls"], true);
+            return $discovery["urls"];
         }
 
+        // Some instance could not be read: keep serving the previous list
+        // when there is one, and retry sooner than a complete discovery.
+        $urls = $discovery["urls"];
+        if ($cached !== null) {
+            $urls = $cached["urls"];
+        }
+
+        $this->writeCache($urls, false);
         return $urls;
 
     }//end getConnectionStrings()
@@ -120,7 +147,7 @@ class CloudAmqp
     /**
      * Lists the instances and reads the URL of each one.
      *
-     * @return array The connection strings and whether every instance was read.
+     * @return array The connection strings ("urls") and whether every instance was read ("complete").
      *
      * @throws RequestException When the instances cannot be listed.
      */
@@ -134,28 +161,29 @@ class CloudAmqp
             throw new RequestException("Invalid CloudAMQP instances response");
         }
 
-        $ids = [];
+        $instanceIds = [];
         foreach ($instances as $instance) {
             if (isset($instance["id"]) === true) {
-                $ids[] = (int) $instance["id"];
+                $instanceIds[] = (int) $instance["id"];
             }
         }
 
-        sort($ids);
+        sort($instanceIds);
 
-        $urls     = [];
-        $complete = true;
-        foreach ($ids as $id) {
-            $url = $this->fetchInstanceUrl($id);
+        $result             = [];
+        $result["urls"]     = [];
+        $result["complete"] = true;
+        foreach ($instanceIds as $instanceId) {
+            $url = $this->fetchInstanceUrl($instanceId);
             if ($url === null) {
-                $complete = false;
+                $result["complete"] = false;
                 continue;
             }
 
-            $urls[] = $url;
+            $result["urls"][] = $url;
         }
 
-        return [$urls, $complete];
+        return $result;
 
     }//end fetchConnectionStrings()
 
@@ -163,13 +191,13 @@ class CloudAmqp
     /**
      * The AMQP URL of one instance.
      *
-     * @param integer $id The instance id.
+     * @param integer $instanceId The instance id.
      *
      * @return string|null The URL, or null when the instance cannot be read.
      */
-    private function fetchInstanceUrl(int $id): ?string
+    private function fetchInstanceUrl(int $instanceId): ?string
     {
-        $response = $this->request->get("{$this->apiUrl}/instances/{$id}", $this->headers);
+        $response = $this->request->get("{$this->apiUrl}/instances/{$instanceId}", $this->headers);
         if ($response->getStatusCode() !== 200) {
             return null;
         }
@@ -212,8 +240,8 @@ class CloudAmqp
 
 
     /**
-     * The cached connection strings and whether they are within the TTL, or
-     * null when there is no readable cache.
+     * The cached connection strings and whether they are within their TTL,
+     * or null when there is no readable cache of this API key.
      *
      * @return array|null The urls and the fresh flag.
      */
@@ -229,14 +257,24 @@ class CloudAmqp
         }
 
         $cache = json_decode($contents, true);
-        if (is_array($cache) === false || isset($cache["time"], $cache["urls"]) === false || is_array($cache["urls"]) === false) {
+        if (is_array($cache) === false || isset($cache["time"], $cache["urls"], $cache["identity"]) === false) {
             return null;
         }
 
-        return [
-            "urls"  => array_values(array_filter($cache["urls"], "is_string")),
-            "fresh" => ((time() - (int) $cache["time"]) < self::CACHE_TTL_SECONDS),
-        ];
+        if (is_array($cache["urls"]) === false || $cache["identity"] !== $this->identity) {
+            return null;
+        }
+
+        $ttl = self::PARTIAL_TTL_SECONDS;
+        if (($cache["complete"] ?? false) === true) {
+            $ttl = self::CACHE_TTL_SECONDS;
+        }
+
+        $result          = [];
+        $result["urls"]  = array_values(array_filter($cache["urls"], "is_string"));
+        $result["fresh"] = ((time() - (int) $cache["time"]) < $ttl);
+
+        return $result;
 
     }//end readCache()
 
@@ -245,25 +283,43 @@ class CloudAmqp
      * Writes the connection strings to the cache file, atomically and
      * readable only by its owner, since they carry the broker passwords.
      *
-     * @param array $urls The connection strings.
+     * @param array   $urls     The connection strings.
+     * @param boolean $complete Whether every instance was read.
      *
      * @return void
      */
-    private function writeCache(array $urls): void
+    private function writeCache(array $urls, bool $complete): void
     {
         $directory = dirname($this->cachePath);
         if (is_dir($directory) === false && @mkdir($directory, 0700, true) === false) {
             return;
         }
 
+        $cache             = [];
+        $cache["time"]     = time();
+        $cache["identity"] = $this->identity;
+        $cache["complete"] = $complete;
+        $cache["urls"]     = $urls;
+
         $temporary = sprintf("%s.%s.tmp", $this->cachePath, uniqid("", true));
-        $payload   = json_encode(["time" => time(), "urls" => $urls]);
-        if (@file_put_contents($temporary, $payload) === false) {
+
+        // Created private from the start: no window where the passwords are readable.
+        $previousUmask = umask(0077);
+        $written       = @file_put_contents($temporary, json_encode($cache));
+        umask($previousUmask);
+
+        if ($written === false) {
             return;
         }
 
-        @chmod($temporary, 0600);
+        if (@chmod($temporary, 0600) === false) {
+            @unlink($temporary);
+            return;
+        }
+
         rename($temporary, $this->cachePath);
 
     }//end writeCache()
+
+
 }//end class

@@ -14,6 +14,16 @@ class CloudAmqpTest extends TestCase
 {
     private const API_URL = "https://customer.cloudamqp.com/api";
 
+    private const LIST_URL = self::API_URL."/instances";
+
+    private const FIRST_URL = self::API_URL."/instances/292846";
+
+    private const SECOND_URL = self::API_URL."/instances/412091";
+
+    private const FIRST_AMQP = "amqps://a:pa@one.lmq.cloudamqp.com/a";
+
+    private const SECOND_AMQP = "amqps://b:pb@two.lmq.cloudamqp.com/b";
+
     /**
      * The cache file of this test, in a folder that does not exist yet.
      *
@@ -29,7 +39,7 @@ class CloudAmqpTest extends TestCase
     private $urls = [];
 
     /**
-     * The headers of the last request.
+     * The headers of each request, in order.
      *
      * @var array
      */
@@ -45,6 +55,7 @@ class CloudAmqpTest extends TestCase
     {
         $this->cachePath = sys_get_temp_dir()."/cloudamqp-".uniqid("", true)."/cache/cloudamqp_instances.json";
         $this->urls      = [];
+        $this->headers   = [];
 
     }//end setUp()
 
@@ -87,22 +98,23 @@ class CloudAmqpTest extends TestCase
     /**
      * The client with the HTTP client answering by URL.
      *
-     * @param array $answers The responses keyed by URL.
+     * @param array  $answers The responses keyed by URL.
+     * @param string $apiKey  The API key.
      *
      * @return CloudAmqp
      */
-    private function getClient(array $answers): CloudAmqp
+    private function getClient(array $answers, string $apiKey="the-key"): CloudAmqp
     {
         $request = $this->createMock(Request::class);
         $request->method('get')->willReturnCallback(
-            function (string $url, array $headers = []) use ($answers): Response {
-                $this->urls[]  = $url;
-                $this->headers = $headers;
+            function (string $url, array $headers=[]) use ($answers): Response {
+                $this->urls[]    = $url;
+                $this->headers[] = $headers;
                 return ($answers[$url] ?? $this->getResponse(404, ["error" => "not found"]));
             }
         );
 
-        return new CloudAmqp("the-key", $request, $this->cachePath, self::API_URL);
+        return new CloudAmqp($apiKey, $request, $this->cachePath, self::API_URL);
 
     }//end getClient()
 
@@ -114,22 +126,52 @@ class CloudAmqpTest extends TestCase
      */
     private function getAccount(): array
     {
-        $list = [
-            ["id" => 412091, "name" => "GStraccini Bot Website"],
-            ["id" => 292846, "name" => "GStraccini Bot 1"],
-        ];
+        $first         = [];
+        $first["id"]   = 412091;
+        $first["name"] = "GStraccini Bot Website";
 
-        return [
-            self::API_URL."/instances"        => $this->getResponse(200, $list),
-            self::API_URL."/instances/292846" => $this->getResponse(200, ["id" => 292846, "url" => "amqps://a:pa@one.lmq.cloudamqp.com/a"]),
-            self::API_URL."/instances/412091" => $this->getResponse(200, ["id" => 412091, "url" => "amqps://b:pb@two.lmq.cloudamqp.com/b"]),
-        ];
+        $second         = [];
+        $second["id"]   = 292846;
+        $second["name"] = "GStraccini Bot 1";
+
+        $answers = [];
+        $answers[self::LIST_URL]   = $this->getResponse(200, [$first, $second]);
+        $answers[self::FIRST_URL]  = $this->getResponse(200, ["url" => self::FIRST_AMQP]);
+        $answers[self::SECOND_URL] = $this->getResponse(200, ["url" => self::SECOND_AMQP]);
+
+        return $answers;
 
     }//end getAccount()
 
 
     /**
-     * Every instance is read, ordered by id, with the key as the Basic auth password.
+     * Seeds the cache file of the test.
+     *
+     * @param array   $urls     The connection strings.
+     * @param integer $age      How many seconds ago the cache was written.
+     * @param boolean $complete Whether the cache holds every instance.
+     * @param string  $apiKey   The API key that filled it.
+     *
+     * @return void
+     */
+    private function seedCache(array $urls, int $age, bool $complete, string $apiKey="the-key"): void
+    {
+        mkdir(dirname($this->cachePath), 0700, true);
+
+        $cache             = [];
+        $cache["time"]     = (time() - $age);
+        $cache["identity"] = hash("sha256", self::API_URL."|{$apiKey}");
+        $cache["complete"] = $complete;
+        $cache["urls"]     = $urls;
+
+        file_put_contents($this->cachePath, json_encode($cache));
+
+    }//end seedCache()
+
+
+    /**
+     * Every instance is read, ordered by id, and every request carries the
+     * key as the Basic auth password.
      *
      * @return void
      */
@@ -137,18 +179,19 @@ class CloudAmqpTest extends TestCase
     {
         $urls = $this->getClient($this->getAccount())->getConnectionStrings();
 
-        $this->assertSame(["amqps://a:pa@one.lmq.cloudamqp.com/a", "amqps://b:pb@two.lmq.cloudamqp.com/b"], $urls);
-        $this->assertSame(
-            [self::API_URL."/instances", self::API_URL."/instances/292846", self::API_URL."/instances/412091"],
-            $this->urls
-        );
-        $this->assertContains("Authorization: Basic ".base64_encode(":the-key"), $this->headers);
+        $this->assertSame([self::FIRST_AMQP, self::SECOND_AMQP], $urls);
+        $this->assertSame([self::LIST_URL, self::FIRST_URL, self::SECOND_URL], $this->urls);
+
+        $authorization = "Authorization: Basic ".base64_encode(":the-key");
+        foreach ($this->headers as $headers) {
+            $this->assertContains($authorization, $headers);
+        }
 
     }//end testReadsTheUrlOfEveryInstance()
 
 
     /**
-     * A fresh cache spares the API.
+     * A fresh cache spares the API and serves exactly what was discovered.
      *
      * @return void
      */
@@ -159,10 +202,27 @@ class CloudAmqpTest extends TestCase
 
         $urls = $this->getClient([])->getConnectionStrings();
 
-        $this->assertCount(2, $urls);
+        $this->assertSame([self::FIRST_AMQP, self::SECOND_AMQP], $urls);
         $this->assertSame([], $this->urls);
 
     }//end testServesTheCacheWhileFresh()
+
+
+    /**
+     * The cache of another API key is ignored.
+     *
+     * @return void
+     */
+    public function testIgnoresTheCacheOfAnotherKey(): void
+    {
+        $this->seedCache(["amqps://other-account"], 0, true, "another-key");
+
+        $urls = $this->getClient($this->getAccount())->getConnectionStrings();
+
+        $this->assertSame([self::FIRST_AMQP, self::SECOND_AMQP], $urls);
+        $this->assertContains(self::LIST_URL, $this->urls);
+
+    }//end testIgnoresTheCacheOfAnotherKey()
 
 
     /**
@@ -172,15 +232,14 @@ class CloudAmqpTest extends TestCase
      */
     public function testFallsBackToAStaleCacheWhenTheApiFails(): void
     {
-        mkdir(dirname($this->cachePath), 0700, true);
-        $stale = ["time" => (time() - CloudAmqp::CACHE_TTL_SECONDS - 1), "urls" => ["amqps://old"]];
-        file_put_contents($this->cachePath, json_encode($stale));
+        $this->seedCache(["amqps://old"], (CloudAmqp::CACHE_TTL_SECONDS + 1), true);
 
-        $answers = [self::API_URL."/instances" => $this->getResponse(500, ["error" => "down"])];
-        $urls    = $this->getClient($answers)->getConnectionStrings();
+        $answers = [];
+        $answers[self::LIST_URL] = $this->getResponse(500, ["error" => "down"]);
+        $urls = $this->getClient($answers)->getConnectionStrings();
 
         $this->assertSame(["amqps://old"], $urls);
-        $this->assertSame([self::API_URL."/instances"], $this->urls);
+        $this->assertSame([self::LIST_URL], $this->urls);
 
     }//end testFallsBackToAStaleCacheWhenTheApiFails()
 
@@ -195,27 +254,74 @@ class CloudAmqpTest extends TestCase
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage("Code: 401");
 
-        $answers = [self::API_URL."/instances" => $this->getResponse(401, ["error" => "unauthorized"])];
+        $answers = [];
+        $answers[self::LIST_URL] = $this->getResponse(401, ["error" => "unauthorized"]);
         $this->getClient($answers)->getConnectionStrings();
 
     }//end testThrowsWhenTheApiFailsWithoutACache()
 
 
     /**
-     * An instance that cannot be read is skipped, and the partial answer is
-     * not cached so the next call retries it.
+     * When an instance cannot be read, the previous list is kept.
      *
      * @return void
      */
-    public function testSkipsAFailedInstanceWithoutCaching(): void
+    public function testKeepsThePreviousListWhenAnInstanceFails(): void
     {
+        $this->seedCache([self::FIRST_AMQP, self::SECOND_AMQP], (CloudAmqp::CACHE_TTL_SECONDS + 1), true);
+
         $answers = $this->getAccount();
-        unset($answers[self::API_URL."/instances/412091"]);
+        unset($answers[self::SECOND_URL]);
 
         $urls = $this->getClient($answers)->getConnectionStrings();
 
-        $this->assertSame(["amqps://a:pa@one.lmq.cloudamqp.com/a"], $urls);
-        $this->assertFileDoesNotExist($this->cachePath);
+        $this->assertSame([self::FIRST_AMQP, self::SECOND_AMQP], $urls);
 
-    }//end testSkipsAFailedInstanceWithoutCaching()
+    }//end testKeepsThePreviousListWhenAnInstanceFails()
+
+
+    /**
+     * Without a previous list, the instances that answered are served, and
+     * the failed one is retried once the short partial TTL is over.
+     *
+     * @return void
+     */
+    public function testRetriesAFailedInstanceAfterThePartialTtl(): void
+    {
+        $answers = $this->getAccount();
+        unset($answers[self::SECOND_URL]);
+        $client = $this->getClient($answers);
+
+        $this->assertSame([self::FIRST_AMQP], $client->getConnectionStrings());
+
+        // Within the partial TTL: served from the cache.
+        $this->urls = [];
+        $client->getConnectionStrings();
+        $this->assertSame([], $this->urls);
+
+        // Past it: discovered again, the failed instance included.
+        $cache         = json_decode(file_get_contents($this->cachePath), true);
+        $cache["time"] = (time() - CloudAmqp::PARTIAL_TTL_SECONDS - 1);
+        file_put_contents($this->cachePath, json_encode($cache));
+
+        $client->getConnectionStrings();
+        $this->assertContains(self::SECOND_URL, $this->urls);
+
+    }//end testRetriesAFailedInstanceAfterThePartialTtl()
+
+
+    /**
+     * The cache file holding the passwords is readable only by its owner.
+     *
+     * @return void
+     */
+    public function testWritesAPrivateCacheFile(): void
+    {
+        $this->getClient($this->getAccount())->getConnectionStrings();
+
+        $this->assertSame(0600, (fileperms($this->cachePath) & 0777));
+
+    }//end testWritesAPrivateCacheFile()
+
+
 }//end class

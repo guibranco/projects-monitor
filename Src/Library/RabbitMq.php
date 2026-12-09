@@ -8,12 +8,13 @@ use GuiBranco\Pancake\ShieldsIo;
 
 class RabbitMq
 {
+
     /**
      * Connection strings set by hand in the secrets file (local brokers, CI).
      *
      * @var array
      */
-    private $staticConnectionStrings = array();
+    private $fixedUrls = [];
 
     /**
      * Reads the connection strings of the CloudAMQP instances, or null when
@@ -53,30 +54,63 @@ class RabbitMq
         require_once __DIR__ . "/../secrets/rabbitMq.secrets.php";
 
         $this->request = new Request();
-        $this->staticConnectionStrings = is_array($rabbitMqConnectionStrings ?? null) ? $rabbitMqConnectionStrings : [];
 
-        if (is_string($cloudAmqpApiKey ?? null) && $cloudAmqpApiKey !== "") {
-            $apiUrl = (is_string($cloudAmqpApiUrl ?? null) && $cloudAmqpApiUrl !== "") ? $cloudAmqpApiUrl : CloudAmqp::API_URL;
-            $this->cloudAmqp = new CloudAmqp($cloudAmqpApiKey, $this->request, CloudAmqp::CACHE_FILE, $apiUrl);
+        if (is_array($rabbitMqConnectionStrings ?? null) === true) {
+            $this->fixedUrls = $rabbitMqConnectionStrings;
+        }
+
+        if (is_string($cloudAmqpApiKey ?? null) === true && $cloudAmqpApiKey !== "") {
+            $apiUrl = CloudAmqp::API_URL;
+            if (is_string($cloudAmqpApiUrl ?? null) === true && $cloudAmqpApiUrl !== "") {
+                $apiUrl = $cloudAmqpApiUrl;
+            }
+
+            $this->cloudAmqp = new CloudAmqp($cloudAmqpApiKey, null, CloudAmqp::CACHE_FILE, $apiUrl);
         }
     }
 
     /**
      * The fixed connection strings followed by those of the CloudAMQP
-     * instances, without duplicates.
+     * instances, without duplicates. When the CloudAMQP API cannot be read
+     * and nothing is cached, the failure is reported and the fixed brokers
+     * are still served.
      *
      * @return array
-     *
-     * @throws RequestException When the CloudAMQP API cannot be read and nothing is cached.
      */
     private function getConnectionStrings(): array
     {
-        if ($this->connectionStrings === null) {
-            $discovered = $this->cloudAmqp !== null ? $this->cloudAmqp->getConnectionStrings() : [];
-            $this->connectionStrings = array_values(array_unique(array_merge($this->staticConnectionStrings, $discovered)));
+        if ($this->connectionStrings !== null) {
+            return $this->connectionStrings;
         }
 
+        $discovered = [];
+        if ($this->cloudAmqp !== null) {
+            try {
+                $discovered = $this->cloudAmqp->getConnectionStrings();
+            } catch (RequestException $exception) {
+                $this->reportDiscoveryFailure($exception);
+            }
+        }
+
+        $this->connectionStrings = array_values(array_unique(array_merge($this->fixedUrls, $discovered)));
         return $this->connectionStrings;
+    }
+
+    /**
+     * Reports a failed CloudAMQP discovery without breaking the queue tile.
+     *
+     * @param RequestException $exception The failure.
+     *
+     * @return void
+     */
+    private function reportDiscoveryFailure(RequestException $exception): void
+    {
+        try {
+            $context = ["reason" => $exception->getMessage(), "exception" => $exception];
+            (new ErrorReporter())->warning("CloudAMQP instance discovery failed: {reason}", $context, "rabbitmq");
+        } catch (\Throwable $reportFailure) {
+            error_log("CloudAMQP instance discovery failed: " . $exception->getMessage());
+        }
     }
 
     private function getServers()
@@ -87,8 +121,8 @@ class RabbitMq
             $servers[] = [
                 "host" => $url["host"],
                 "port" => isset($url["port"]) ? $url["port"] : 5672,
-                "user" => $url["user"],
-                "password" => $url["pass"],
+                "user" => rawurldecode($url["user"] ?? ""),
+                "password" => rawurldecode($url["pass"] ?? ""),
                 "vhost" => ($url['path'] == '/' || !isset($url['path'])) ? '/' : substr($url['path'], 1)
             ];
         }
@@ -155,7 +189,8 @@ class RabbitMq
         $safeHost = htmlspecialchars(urlencode($host), ENT_QUOTES, 'UTF-8');
         $safeVhost = htmlspecialchars(urlencode($vhost), ENT_QUOTES, 'UTF-8');
         $safeName = htmlspecialchars(urlencode($name), ENT_QUOTES, 'UTF-8');
-        $purgeBtn = "<button class=\"btn btn-warning btn-sm\" data-action=\"purge\" data-host=\"{$safeHost}\" data-vhost=\"{$safeVhost}\" data-queue=\"{$safeName}\" aria-label=\"Purge {$name}\">Purge</button>";
+        $safeLabel = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+        $purgeBtn = "<button class=\"btn btn-warning btn-sm\" data-action=\"purge\" data-host=\"{$safeHost}\" data-vhost=\"{$safeVhost}\" data-queue=\"{$safeName}\" aria-label=\"Purge {$safeLabel}\">Purge</button>";
 
         // Display only — data-host above keeps the real hostname so purge requests still work.
         $displayHost = str_replace(".lmq.cloudamqp.com", "", $host);

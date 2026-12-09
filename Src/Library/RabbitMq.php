@@ -221,7 +221,7 @@ class RabbitMq
                 $queues[] = ["name" => $name, "messages" => $messages];
             }
         }
-        usort($queues, fn($a, $b) => strcmp($a["name"], $b["name"]));
+        usort($queues, fn ($a, $b) => strcmp($a["name"], $b["name"]));
         return $queues;
     }
 

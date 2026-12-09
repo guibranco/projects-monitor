@@ -30,6 +30,13 @@ class RabbitMq
      */
     private $connectionStrings = null;
 
+    /**
+     * Reports a failed discovery; a new ErrorReporter when null.
+     *
+     * @var ErrorReporter|null
+     */
+    private $reporter = null;
+
     private $request;
 
     /**
@@ -53,19 +60,36 @@ class RabbitMq
         require_once __DIR__ . "/../secrets/rabbitMq.secrets.php";
 
         $this->request = new Request();
+        $this->configure($rabbitMqConnectionStrings ?? null, $cloudAmqpApiKey ?? null, $cloudAmqpApiUrl ?? null);
+    }
 
-        if (is_array($rabbitMqConnectionStrings ?? null) === true) {
-            $this->fixedUrls = $rabbitMqConnectionStrings;
+    /**
+     * Sets the fixed brokers and, when an API key is given, the CloudAMQP
+     * discovery, from the values of the secrets file.
+     *
+     * @param mixed $fixedUrls The fixed connection strings ($rabbitMqConnectionStrings).
+     * @param mixed $apiKey    The CloudAMQP customer API key ($cloudAmqpApiKey).
+     * @param mixed $apiUrl    The CloudAMQP API base URL override ($cloudAmqpApiUrl).
+     *
+     * @return void
+     */
+    private function configure($fixedUrls, $apiKey, $apiUrl): void
+    {
+        $this->fixedUrls = [];
+        if (is_array($fixedUrls) === true) {
+            $this->fixedUrls = array_values(array_filter($fixedUrls, "is_string"));
         }
 
-        if (is_string($cloudAmqpApiKey ?? null) === true && $cloudAmqpApiKey !== "") {
+        $this->cloudAmqp = null;
+        if (is_string($apiKey) === false || $apiKey === "") {
+            return;
+        }
+
+        if (is_string($apiUrl) === false || $apiUrl === "") {
             $apiUrl = CloudAmqp::API_URL;
-            if (is_string($cloudAmqpApiUrl ?? null) === true && $cloudAmqpApiUrl !== "") {
-                $apiUrl = $cloudAmqpApiUrl;
-            }
-
-            $this->cloudAmqp = new CloudAmqp($cloudAmqpApiKey, null, CloudAmqp::CACHE_FILE, $apiUrl);
         }
+
+        $this->cloudAmqp = new CloudAmqp($apiKey, null, CloudAmqp::CACHE_FILE, $apiUrl);
     }
 
     /**
@@ -106,7 +130,8 @@ class RabbitMq
     {
         try {
             $context = ["reason" => $exception->getMessage(), "exception" => $exception];
-            (new ErrorReporter())->warning("CloudAMQP instance discovery failed: {reason}", $context, "rabbitmq");
+            $reporter = ($this->reporter ?? new ErrorReporter());
+            $reporter->warning("CloudAMQP instance discovery failed: {reason}", $context, "rabbitmq");
         } catch (\Throwable $reportFailure) {
             error_log("CloudAMQP instance discovery failed: " . $exception->getMessage());
         }

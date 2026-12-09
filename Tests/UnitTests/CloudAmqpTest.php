@@ -74,6 +74,9 @@ class CloudAmqpTest extends TestCase
         $folder = dirname($this->cachePath);
         if (is_dir($folder) === true) {
             rmdir($folder);
+        }
+
+        if (is_dir(dirname($folder)) === true) {
             rmdir(dirname($folder));
         }
 
@@ -308,6 +311,121 @@ class CloudAmqpTest extends TestCase
         $this->assertContains(self::SECOND_URL, $this->urls);
 
     }//end testRetriesAFailedInstanceAfterThePartialTtl()
+
+
+    /**
+     * A listing that is not a JSON array is rejected.
+     *
+     * @return void
+     */
+    public function testRejectsAnInvalidListing(): void
+    {
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage("Invalid CloudAMQP instances response");
+
+        $answers = [];
+        $answers[self::LIST_URL] = new Response(true, "not json", "", 200, self::API_URL, []);
+        $this->getClient($answers)->getConnectionStrings();
+
+    }//end testRejectsAnInvalidListing()
+
+
+    /**
+     * A transport failure reports the cURL message.
+     *
+     * @return void
+     */
+    public function testReportsATransportFailure(): void
+    {
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage("Operation timed out");
+
+        $answers = [];
+        $answers[self::LIST_URL] = new Response(false, "", "Operation timed out", -1, self::API_URL, []);
+        $this->getClient($answers)->getConnectionStrings();
+
+    }//end testReportsATransportFailure()
+
+
+    /**
+     * Listed items without an id are ignored, and an instance whose details
+     * carry no URL makes the discovery partial.
+     *
+     * @return void
+     */
+    public function testSkipsItemsWithoutIdOrUrl(): void
+    {
+        $answers = [];
+        $answers[self::LIST_URL]   = $this->getResponse(200, [["name" => "no id"], ["id" => 292846], ["id" => 412091]]);
+        $answers[self::FIRST_URL]  = $this->getResponse(200, ["url" => self::FIRST_AMQP]);
+        $answers[self::SECOND_URL] = $this->getResponse(200, ["name" => "no url"]);
+
+        $urls = $this->getClient($answers)->getConnectionStrings();
+
+        $this->assertSame([self::FIRST_AMQP], $urls);
+        $this->assertSame([self::LIST_URL, self::FIRST_URL, self::SECOND_URL], $this->urls);
+
+        $cache = json_decode(file_get_contents($this->cachePath), true);
+        $this->assertFalse($cache["complete"]);
+
+    }//end testSkipsItemsWithoutIdOrUrl()
+
+
+    /**
+     * A corrupt cache file is ignored.
+     *
+     * @return void
+     */
+    public function testIgnoresACorruptCache(): void
+    {
+        mkdir(dirname($this->cachePath), 0700, true);
+        file_put_contents($this->cachePath, "{broken");
+
+        $urls = $this->getClient($this->getAccount())->getConnectionStrings();
+
+        $this->assertSame([self::FIRST_AMQP, self::SECOND_AMQP], $urls);
+
+    }//end testIgnoresACorruptCache()
+
+
+    /**
+     * When the cache folder cannot be created, the URLs are still served.
+     *
+     * @return void
+     */
+    public function testServesTheUrlsWhenTheCacheCannotBeWritten(): void
+    {
+        // A file where the cache folder should be makes mkdir fail.
+        mkdir(dirname(dirname($this->cachePath)), 0700, true);
+        touch(dirname($this->cachePath));
+
+        $previous = error_reporting(0);
+        try {
+            $urls = $this->getClient($this->getAccount())->getConnectionStrings();
+        } finally {
+            error_reporting($previous);
+            unlink(dirname($this->cachePath));
+        }
+
+        $this->assertSame([self::FIRST_AMQP, self::SECOND_AMQP], $urls);
+        $this->assertFileDoesNotExist($this->cachePath);
+
+    }//end testServesTheUrlsWhenTheCacheCannotBeWritten()
+
+
+    /**
+     * Without an injected client, requests are bounded by a timeout.
+     *
+     * @return void
+     */
+    public function testDefaultClientHasATimeout(): void
+    {
+        $client  = new CloudAmqp("the-key", null, $this->cachePath);
+        $request = (new ReflectionProperty(CloudAmqp::class, "request"))->getValue($client);
+
+        $this->assertSame(CloudAmqp::REQUEST_TIMEOUT_SECONDS, $request->getTimeout());
+
+    }//end testDefaultClientHasATimeout()
 
 
     /**

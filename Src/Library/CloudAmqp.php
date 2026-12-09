@@ -76,9 +76,9 @@ class CloudAmqp
      */
     public function __construct(
         string $apiKey,
-        ?Request $request=null,
-        string $cachePath=self::CACHE_FILE,
-        string $apiUrl=self::API_URL
+        ?Request $request = null,
+        string $cachePath = self::CACHE_FILE,
+        string $apiUrl = self::API_URL
     ) {
         if ($request === null) {
             $request = new Request();

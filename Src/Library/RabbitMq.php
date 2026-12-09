@@ -8,7 +8,6 @@ use GuiBranco\Pancake\ShieldsIo;
 
 class RabbitMq
 {
-
     /**
      * Connection strings set by hand in the secrets file (local brokers, CI).
      *

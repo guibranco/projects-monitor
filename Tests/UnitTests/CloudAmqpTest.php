@@ -103,11 +103,11 @@ class CloudAmqpTest extends TestCase
      *
      * @return CloudAmqp
      */
-    private function getClient(array $answers, string $apiKey="the-key"): CloudAmqp
+    private function getClient(array $answers, string $apiKey = "the-key"): CloudAmqp
     {
         $request = $this->createMock(Request::class);
         $request->method('get')->willReturnCallback(
-            function (string $url, array $headers=[]) use ($answers): Response {
+            function (string $url, array $headers = []) use ($answers): Response {
                 $this->urls[]    = $url;
                 $this->headers[] = $headers;
                 return ($answers[$url] ?? $this->getResponse(404, ["error" => "not found"]));
@@ -154,7 +154,7 @@ class CloudAmqpTest extends TestCase
      *
      * @return void
      */
-    private function seedCache(array $urls, int $age, bool $complete, string $apiKey="the-key"): void
+    private function seedCache(array $urls, int $age, bool $complete, string $apiKey = "the-key"): void
     {
         mkdir(dirname($this->cachePath), 0700, true);
 

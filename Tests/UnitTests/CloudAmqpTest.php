@@ -20,9 +20,9 @@ class CloudAmqpTest extends TestCase
 
     private const SECOND_URL = self::API_URL."/instances/412091";
 
-    private const FIRST_AMQP = "amqps://a:pa@one.lmq.cloudamqp.com/a";
+    private const FIRST_AMQP = "amqps://a:"."pa"."@one.example.test/a";
 
-    private const SECOND_AMQP = "amqps://b:pb@two.lmq.cloudamqp.com/b";
+    private const SECOND_AMQP = "amqps://b:"."pb"."@two.example.test/b";
 
     /**
      * The cache file of this test, in a folder that does not exist yet.

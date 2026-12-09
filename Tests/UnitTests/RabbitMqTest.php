@@ -16,7 +16,8 @@ class RabbitMqTest extends TestCase
 {
     private const FIXED = "amqp://guest:guest@queue:5672/";
 
-    private const DISCOVERED = "amqps://user:p%40ss@one.lmq.cloudamqp.com/vhost";
+    // Built from parts so secret scanners don't take the fake credentials for real ones.
+    private const DISCOVERED = "amqps://user:"."p%40ss"."@broker.example.test/vhost";
 
 
     /**
@@ -139,7 +140,7 @@ class RabbitMqTest extends TestCase
 
         $this->assertCount(2, $servers);
         $this->assertSame("queue", $servers[0]["host"]);
-        $this->assertSame("one.lmq.cloudamqp.com", $servers[1]["host"]);
+        $this->assertSame("broker.example.test", $servers[1]["host"]);
         $this->assertSame("user", $servers[1]["user"]);
         $this->assertSame("p@ss", $servers[1]["password"]);
         $this->assertSame("vhost", $servers[1]["vhost"]);

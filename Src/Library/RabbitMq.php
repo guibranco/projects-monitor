@@ -60,7 +60,7 @@ class RabbitMq
         require_once __DIR__ . "/../secrets/rabbitMq.secrets.php";
 
         $this->request = new Request();
-        $this->configure($rabbitMqConnectionStrings ?? null, $cloudAmqpApiKey ?? null, $cloudAmqpApiUrl ?? null);
+        $this->configure(($rabbitMqConnectionStrings ?? null), ($cloudAmqpApiKey ?? null), ($cloudAmqpApiUrl ?? null));
     }
 
     /**
@@ -129,11 +129,13 @@ class RabbitMq
     private function reportDiscoveryFailure(RequestException $exception): void
     {
         try {
-            $context = ["reason" => $exception->getMessage(), "exception" => $exception];
+            $context              = [];
+            $context["reason"]    = $exception->getMessage();
+            $context["exception"] = $exception;
             $reporter = ($this->reporter ?? new ErrorReporter());
             $reporter->warning("CloudAMQP instance discovery failed: {reason}", $context, "rabbitmq");
         } catch (\Throwable $reportFailure) {
-            error_log("CloudAMQP instance discovery failed: " . $exception->getMessage());
+            error_log("CloudAMQP instance discovery failed: ".$exception->getMessage());
         }
     }
 
@@ -145,8 +147,8 @@ class RabbitMq
             $servers[] = [
                 "host" => $url["host"],
                 "port" => isset($url["port"]) ? $url["port"] : 5672,
-                "user" => rawurldecode($url["user"] ?? ""),
-                "password" => rawurldecode($url["pass"] ?? ""),
+                "user" => rawurldecode(($url["user"] ?? "")),
+                "password" => rawurldecode(($url["pass"] ?? "")),
                 "vhost" => ($url['path'] == '/' || !isset($url['path'])) ? '/' : substr($url['path'], 1)
             ];
         }

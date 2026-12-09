@@ -130,18 +130,15 @@ jobs:
           echo "\$postmanToken = \"${{ secrets.POSTMAN_API_KEY }}\";" >> postman.secrets.php
 
       - name: 🔑 Generate RabbitMQ Configuration
+        # The broker connection strings are not secrets any more: RabbitMq
+        # lists the CloudAMQP instances through the customer API with this key
+        # and reads each instance's AMQP URL (cached for an hour).
         run: |
-          SECRETS_CONTEXT='${{ toJson(secrets) }}'
           cd Src
           mkdir -p secrets
           cd secrets
           echo "<?php" >> rabbitMq.secrets.php
-          rabbitmq_values=$(echo "$SECRETS_CONTEXT" | jq -S '.' | jq -r 'to_entries | map(select(.key | startswith("RABBITMQ_"))) | .[].value')
-
-          for value in $rabbitmq_values; do
-              value_final=$(echo $value | sed 's/\\n/ /g')
-              echo "\$rabbitMqConnectionStrings[] = \"$value_final\";" >> rabbitMq.secrets.php
-          done
+          echo "\$cloudAmqpApiKey = \"${{ secrets.CLOUDAMQP_API_KEY }}\";" >> rabbitMq.secrets.php
 
       - name: 🔑 Generate SSH Configuration
         run: |

@@ -119,6 +119,20 @@ The full set of integrations and their secrets files:
 | LogStream                   | `logStream.secrets.php`              |
 | OneSignal (critical pushes) | `oneSignal.secrets.php`              |
 
+`rabbitMq.secrets.php` holds `$cloudAmqpApiKey`, a CloudAMQP customer API
+key: the brokers are discovered through the API (`GET /instances`, then
+`GET /instances/{id}` for each instance's AMQP URL), and the URLs are cached
+for an hour in `Src/cache/cloudamqp_instances.json`, falling back to that
+cache when the API is down. Fixed brokers, such as the local `queue` container,
+go in `$rabbitMqConnectionStrings[]`; both can be set and are merged. The
+deploy workflow writes the key from the `CLOUDAMQP_API_KEY` repository secret.
+
+```php
+<?php
+$cloudAmqpApiKey = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
+$rabbitMqConnectionStrings[] = "amqp://guest:guest@queue:5672/";
+```
+
 GitHub API calls (issues and pull requests search, releases, rate limit,
 Actions billing usage) go through github-api-proxy, so they show up in its
 stats. `gitHub.secrets.php` holds `$gitHubToken` and `$gitHubApiUrl`, the

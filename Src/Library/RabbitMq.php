@@ -8,16 +8,43 @@ use GuiBranco\Pancake\ShieldsIo;
 
 class RabbitMq
 {
-    private $connectionStrings = array();
+    /**
+     * Connection strings set by hand in the secrets file (local brokers, CI).
+     *
+     * @var array
+     */
+    private $staticConnectionStrings = array();
+
+    /**
+     * Reads the connection strings of the CloudAMQP instances, or null when
+     * no CloudAMQP API key is configured.
+     *
+     * @var CloudAmqp|null
+     */
+    private $cloudAmqp = null;
+
+    /**
+     * Every connection string, resolved on first use.
+     *
+     * @var array|null
+     */
+    private $connectionStrings = null;
 
     private $request;
 
+    /**
+     * Reads rabbitMq.secrets.php, which may define $cloudAmqpApiKey (the
+     * CloudAMQP customer API key, whose instances are discovered through the
+     * API) and/or $rabbitMqConnectionStrings (fixed brokers). Both are used.
+     *
+     * @throws SecretsFileNotFoundException When the secrets file is missing.
+     */
     public function __construct()
     {
         $config = new Configuration();
         $config->init();
 
-        global $rabbitMqConnectionStrings;
+        global $rabbitMqConnectionStrings, $cloudAmqpApiKey, $cloudAmqpApiUrl;
 
         if (!file_exists(__DIR__ . "/../secrets/rabbitMq.secrets.php")) {
             throw new SecretsFileNotFoundException("File not found: rabbitMq.secrets.php");
@@ -25,14 +52,37 @@ class RabbitMq
 
         require_once __DIR__ . "/../secrets/rabbitMq.secrets.php";
 
-        $this->connectionStrings = $rabbitMqConnectionStrings;
         $this->request = new Request();
+        $this->staticConnectionStrings = is_array($rabbitMqConnectionStrings ?? null) ? $rabbitMqConnectionStrings : [];
+
+        if (is_string($cloudAmqpApiKey ?? null) && $cloudAmqpApiKey !== "") {
+            $apiUrl = (is_string($cloudAmqpApiUrl ?? null) && $cloudAmqpApiUrl !== "") ? $cloudAmqpApiUrl : CloudAmqp::API_URL;
+            $this->cloudAmqp = new CloudAmqp($cloudAmqpApiKey, $this->request, CloudAmqp::CACHE_FILE, $apiUrl);
+        }
+    }
+
+    /**
+     * The fixed connection strings followed by those of the CloudAMQP
+     * instances, without duplicates.
+     *
+     * @return array
+     *
+     * @throws RequestException When the CloudAMQP API cannot be read and nothing is cached.
+     */
+    private function getConnectionStrings(): array
+    {
+        if ($this->connectionStrings === null) {
+            $discovered = $this->cloudAmqp !== null ? $this->cloudAmqp->getConnectionStrings() : [];
+            $this->connectionStrings = array_values(array_unique(array_merge($this->staticConnectionStrings, $discovered)));
+        }
+
+        return $this->connectionStrings;
     }
 
     private function getServers()
     {
         $servers = [];
-        foreach ($this->connectionStrings as $connectionString) {
+        foreach ($this->getConnectionStrings() as $connectionString) {
             $url = parse_url($connectionString);
             $servers[] = [
                 "host" => $url["host"],

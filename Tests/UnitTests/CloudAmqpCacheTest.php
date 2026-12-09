@@ -10,6 +10,9 @@ use GuiBranco\ProjectsMonitor\Library\CloudAmqp;
  */
 class CloudAmqpCacheTest extends CloudAmqpTestCase
 {
+    private const STALE_AGE = (CloudAmqp::CACHE_TTL_SECONDS + 1);
+
+
     /**
      * A fresh cache spares the API and serves exactly what was discovered.
      *
@@ -52,7 +55,7 @@ class CloudAmqpCacheTest extends CloudAmqpTestCase
      */
     public function testFallsBackToAStaleCacheWhenTheApiFails(): void
     {
-        $this->seedCache(["amqps://old"], (CloudAmqp::CACHE_TTL_SECONDS + 1), true, self::API_KEY);
+        $this->seedCache(["amqps://old"], self::STALE_AGE, true, self::API_KEY);
 
         $answers = [];
         $answers[self::LIST_URL] = $this->getResponse(500, ["error" => "down"]);
@@ -71,7 +74,7 @@ class CloudAmqpCacheTest extends CloudAmqpTestCase
      */
     public function testKeepsThePreviousListWhenAnInstanceFails(): void
     {
-        $this->seedCache([self::FIRST_AMQP, self::SECOND_AMQP], (CloudAmqp::CACHE_TTL_SECONDS + 1), true, self::API_KEY);
+        $this->seedCache([self::FIRST_AMQP, self::SECOND_AMQP], self::STALE_AGE, true, self::API_KEY);
 
         $answers = $this->getAccount();
         unset($answers[self::SECOND_URL]);

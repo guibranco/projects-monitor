@@ -12,6 +12,9 @@ use GuiBranco\ProjectsMonitor\Library\RequestException;
  */
 class CloudAmqpDiscoveryTest extends CloudAmqpTestCase
 {
+    private const TIMED_OUT = "Operation timed out";
+
+
     /**
      * Every instance is read, ordered by id, and every request carries the
      * key as the Basic auth password.
@@ -75,10 +78,10 @@ class CloudAmqpDiscoveryTest extends CloudAmqpTestCase
     public function testReportsATransportFailure(): void
     {
         $this->expectException(RequestException::class);
-        $this->expectExceptionMessage("Operation timed out");
+        $this->expectExceptionMessage(self::TIMED_OUT);
 
         $answers = [];
-        $answers[self::LIST_URL] = new Response(false, "", "Operation timed out", -1, self::API_URL, []);
+        $answers[self::LIST_URL] = new Response(false, "", self::TIMED_OUT, -1, self::API_URL, []);
         $this->getClient($answers, self::API_KEY)->getConnectionStrings();
 
     }//end testReportsATransportFailure()

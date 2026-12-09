@@ -50,7 +50,7 @@ class RabbitMqTest extends TestCase
      *
      * @return mixed
      */
-    private function invoke(RabbitMq $rabbitMq, string $method, array $arguments=[]): mixed
+    private function invoke(RabbitMq $rabbitMq, string $method, array $arguments = []): mixed
     {
         $reflection = new ReflectionMethod(RabbitMq::class, $method);
 

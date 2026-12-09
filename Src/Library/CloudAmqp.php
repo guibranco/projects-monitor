@@ -74,12 +74,8 @@ class CloudAmqp
      * @param string       $cachePath The cache file (CACHE_FILE for the dashboard).
      * @param string       $apiUrl    The base URL of the API.
      */
-    public function __construct(
-        string $apiKey,
-        ?Request $request = null,
-        string $cachePath = self::CACHE_FILE,
-        string $apiUrl = self::API_URL
-    ) {
+    public function __construct(string $apiKey, ?Request $request, string $cachePath, string $apiUrl)
+    {
         if ($request === null) {
             $request = new Request();
             $request->setTimeout(self::REQUEST_TIMEOUT_SECONDS);

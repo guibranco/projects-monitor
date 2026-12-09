@@ -16,8 +16,7 @@ class RabbitMqTest extends TestCase
 {
     private const FIXED = "amqp://guest:guest@queue:5672/";
 
-    // Built from parts so secret scanners don't take the fake credentials for real ones.
-    private const DISCOVERED = "amqps://user:"."p%40ss"."@broker.example.test/vhost";
+    private const DISCOVERED = "amqps://u:p%40@broker.example.test/vhost";
 
 
     /**
@@ -51,7 +50,7 @@ class RabbitMqTest extends TestCase
      *
      * @return mixed
      */
-    private function invoke(RabbitMq $rabbitMq, string $method, array $arguments = []): mixed
+    private function invoke(RabbitMq $rabbitMq, string $method, array $arguments): mixed
     {
         $reflection = new ReflectionMethod(RabbitMq::class, $method);
 
@@ -120,6 +119,31 @@ class RabbitMqTest extends TestCase
 
 
     /**
+     * The secrets file is read in its own scope, every time.
+     *
+     * @return void
+     */
+    public function testReadsTheVariablesOfTheSecretsFile(): void
+    {
+        $secretsFile = tempnam(sys_get_temp_dir(), "rabbitmq-secrets");
+        file_put_contents($secretsFile, "<?php\n\$rabbitMqConnectionStrings[] = 'amqp://local';\n\$cloudAmqpApiKey = 'key';\n");
+
+        try {
+            $method = new ReflectionMethod(RabbitMq::class, "readSecrets");
+            $first  = $method->invoke(null, $secretsFile);
+            $second = $method->invoke(null, $secretsFile);
+        } finally {
+            unlink($secretsFile);
+        }
+
+        $this->assertSame(["amqp://local"], $first["rabbitMqConnectionStrings"]);
+        $this->assertSame("key", $first["cloudAmqpApiKey"]);
+        $this->assertSame($first["rabbitMqConnectionStrings"], $second["rabbitMqConnectionStrings"]);
+
+    }//end testReadsTheVariablesOfTheSecretsFile()
+
+
+    /**
      * The fixed and discovered brokers are merged without duplicates, the
      * credentials URL-decoded, and the discovery runs once per instance.
      *
@@ -135,14 +159,14 @@ class RabbitMqTest extends TestCase
         $properties["cloudAmqp"] = $cloudAmqp;
         $rabbitMq = $this->getRabbitMq($properties);
 
-        $servers = $this->invoke($rabbitMq, "getServers");
-        $this->invoke($rabbitMq, "getServers");
+        $servers = $this->invoke($rabbitMq, "getServers", []);
+        $this->invoke($rabbitMq, "getServers", []);
 
         $this->assertCount(2, $servers);
         $this->assertSame("queue", $servers[0]["host"]);
         $this->assertSame("broker.example.test", $servers[1]["host"]);
-        $this->assertSame("user", $servers[1]["user"]);
-        $this->assertSame("p@ss", $servers[1]["password"]);
+        $this->assertSame("u", $servers[1]["user"]);
+        $this->assertSame("p@", $servers[1]["password"]);
         $this->assertSame("vhost", $servers[1]["vhost"]);
 
     }//end testMergesFixedAndDiscoveredBrokers()
@@ -171,7 +195,7 @@ class RabbitMqTest extends TestCase
         $properties["reporter"]  = $reporter;
         $rabbitMq = $this->getRabbitMq($properties);
 
-        $this->assertSame([self::FIXED], $this->invoke($rabbitMq, "getConnectionStrings"));
+        $this->assertSame([self::FIXED], $this->invoke($rabbitMq, "getConnectionStrings", []));
 
     }//end testReportsAFailedDiscoveryAndKeepsTheFixedBrokers()
 
@@ -197,7 +221,7 @@ class RabbitMqTest extends TestCase
 
         $previous = ini_set("error_log", "/dev/null");
         try {
-            $this->assertSame([self::FIXED], $this->invoke($rabbitMq, "getConnectionStrings"));
+            $this->assertSame([self::FIXED], $this->invoke($rabbitMq, "getConnectionStrings", []));
         } finally {
             ini_set("error_log", (string) $previous);
         }

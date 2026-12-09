@@ -8,6 +8,10 @@ use GuiBranco\Pancake\ShieldsIo;
 
 class RabbitMq
 {
+    private const DEFAULT_PORT = 5672;
+
+    private const SECRETS_FILE = __DIR__."/../secrets/rabbitMq.secrets.php";
+
     /**
      * Connection strings set by hand in the secrets file (local brokers, CI).
      *
@@ -51,16 +55,33 @@ class RabbitMq
         $config = new Configuration();
         $config->init();
 
-        global $rabbitMqConnectionStrings, $cloudAmqpApiKey, $cloudAmqpApiUrl;
-
-        if (!file_exists(__DIR__ . "/../secrets/rabbitMq.secrets.php")) {
+        if (!file_exists(self::SECRETS_FILE)) {
             throw new SecretsFileNotFoundException("File not found: rabbitMq.secrets.php");
         }
 
-        require_once __DIR__ . "/../secrets/rabbitMq.secrets.php";
+        $secrets = self::readSecrets(self::SECRETS_FILE);
 
         $this->request = new Request();
-        $this->configure(($rabbitMqConnectionStrings ?? null), ($cloudAmqpApiKey ?? null), ($cloudAmqpApiUrl ?? null));
+        $this->configure(
+            ($secrets["rabbitMqConnectionStrings"] ?? null),
+            ($secrets["cloudAmqpApiKey"] ?? null),
+            ($secrets["cloudAmqpApiUrl"] ?? null)
+        );
+    }
+
+    /**
+     * The variables the secrets file defines, read in their own scope so
+     * every instance sees them (no require_once, no globals).
+     *
+     * @param string $secretsFile The secrets file.
+     *
+     * @return array The variables, by name.
+     */
+    private static function readSecrets(string $secretsFile): array
+    {
+        require $secretsFile;
+
+        return get_defined_vars();
     }
 
     /**
@@ -144,13 +165,20 @@ class RabbitMq
         $servers = [];
         foreach ($this->getConnectionStrings() as $connectionString) {
             $url = parse_url($connectionString);
-            $servers[] = [
-                "host" => $url["host"],
-                "port" => isset($url["port"]) ? $url["port"] : 5672,
-                "user" => rawurldecode(($url["user"] ?? "")),
-                "password" => rawurldecode(($url["pass"] ?? "")),
-                "vhost" => ($url['path'] == '/' || !isset($url['path'])) ? '/' : substr($url['path'], 1)
-            ];
+
+            $vhost = "/";
+            if (isset($url["path"]) === true && $url["path"] !== "/") {
+                $vhost = substr($url["path"], 1);
+            }
+
+            $server             = [];
+            $server["host"]     = $url["host"];
+            $server["port"]     = ($url["port"] ?? self::DEFAULT_PORT);
+            $server["user"]     = rawurldecode(($url["user"] ?? ""));
+            $server["password"] = rawurldecode(($url["pass"] ?? ""));
+            $server["vhost"]    = $vhost;
+
+            $servers[] = $server;
         }
 
         return $servers;

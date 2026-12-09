@@ -8,39 +8,203 @@ use GuiBranco\Pancake\ShieldsIo;
 
 class RabbitMq
 {
-    private $connectionStrings = array();
+    private const DEFAULT_PORT = 5672;
+
+    private const SECRETS_FILE = __DIR__."/../secrets/rabbitMq.secrets.php";
+
+    /**
+     * The variables of each secrets file read, by file.
+     *
+     * @var array
+     */
+    private static $secrets = [];
+
+    /**
+     * Connection strings set by hand in the secrets file (local brokers, CI).
+     *
+     * @var array
+     */
+    private $fixedUrls = [];
+
+    /**
+     * Reads the connection strings of the CloudAMQP instances, or null when
+     * no CloudAMQP API key is configured.
+     *
+     * @var CloudAmqp|null
+     */
+    private $cloudAmqp = null;
+
+    /**
+     * Every connection string, resolved on first use.
+     *
+     * @var array|null
+     */
+    private $connectionStrings = null;
+
+    /**
+     * Reports a failed discovery; a new ErrorReporter when null.
+     *
+     * @var ErrorReporter|null
+     */
+    private $reporter = null;
 
     private $request;
 
+    /**
+     * Reads rabbitMq.secrets.php, which may define $cloudAmqpApiKey (the
+     * CloudAMQP customer API key, whose instances are discovered through the
+     * API) and/or $rabbitMqConnectionStrings (fixed brokers). Both are used.
+     *
+     * @throws SecretsFileNotFoundException When the secrets file is missing.
+     */
     public function __construct()
     {
         $config = new Configuration();
         $config->init();
 
-        global $rabbitMqConnectionStrings;
-
-        if (!file_exists(__DIR__ . "/../secrets/rabbitMq.secrets.php")) {
+        if (file_exists(self::SECRETS_FILE) === false) {
             throw new SecretsFileNotFoundException("File not found: rabbitMq.secrets.php");
         }
 
-        require_once __DIR__ . "/../secrets/rabbitMq.secrets.php";
+        $secrets = self::readSecrets(self::SECRETS_FILE);
 
-        $this->connectionStrings = $rabbitMqConnectionStrings;
         $this->request = new Request();
+        $this->configure(
+            ($secrets["rabbitMqConnectionStrings"] ?? null),
+            ($secrets["cloudAmqpApiKey"] ?? null),
+            ($secrets["cloudAmqpApiUrl"] ?? null)
+        );
+    }
+
+    /**
+     * The variables the secrets file defines, read once per process in
+     * their own scope and kept, so every instance sees them (no globals).
+     *
+     * @param string $secretsFile The secrets file.
+     *
+     * @return array The variables, by name.
+     */
+    private static function readSecrets(string $secretsFile): array
+    {
+        if (isset(self::$secrets[$secretsFile]) === false) {
+            self::$secrets[$secretsFile] = self::includeSecrets($secretsFile);
+        }
+
+        return self::$secrets[$secretsFile];
+    }
+
+    /**
+     * Includes the secrets file and returns the variables it defines.
+     *
+     * @param string $secretsFile The secrets file.
+     *
+     * @return array The variables, by name.
+     */
+    private static function includeSecrets(string $secretsFile): array
+    {
+        include_once $secretsFile;
+
+        $variables = get_defined_vars();
+        unset($variables["secretsFile"]);
+
+        return $variables;
+    }
+
+    /**
+     * Sets the fixed brokers and, when an API key is given, the CloudAMQP
+     * discovery, from the values of the secrets file.
+     *
+     * @param mixed $fixedUrls The fixed connection strings ($rabbitMqConnectionStrings).
+     * @param mixed $apiKey    The CloudAMQP customer API key ($cloudAmqpApiKey).
+     * @param mixed $apiUrl    The CloudAMQP API base URL override ($cloudAmqpApiUrl).
+     *
+     * @return void
+     */
+    private function configure($fixedUrls, $apiKey, $apiUrl): void
+    {
+        $this->fixedUrls = [];
+        if (is_array($fixedUrls) === true) {
+            $this->fixedUrls = array_values(array_filter($fixedUrls, "is_string"));
+        }
+
+        $this->cloudAmqp = null;
+        if (is_string($apiKey) === false || $apiKey === "") {
+            return;
+        }
+
+        if (is_string($apiUrl) === false || $apiUrl === "") {
+            $apiUrl = CloudAmqp::API_URL;
+        }
+
+        $this->cloudAmqp = new CloudAmqp($apiKey, null, CloudAmqp::CACHE_FILE, $apiUrl);
+    }
+
+    /**
+     * The fixed connection strings followed by those of the CloudAMQP
+     * instances, without duplicates. When the CloudAMQP API cannot be read
+     * and nothing is cached, the failure is reported and the fixed brokers
+     * are still served.
+     *
+     * @return array
+     */
+    private function getConnectionStrings(): array
+    {
+        if ($this->connectionStrings !== null) {
+            return $this->connectionStrings;
+        }
+
+        $discovered = [];
+        if ($this->cloudAmqp !== null) {
+            try {
+                $discovered = $this->cloudAmqp->getConnectionStrings();
+            } catch (RequestException $exception) {
+                $this->reportDiscoveryFailure($exception);
+            }
+        }
+
+        $this->connectionStrings = array_values(array_unique(array_merge($this->fixedUrls, $discovered)));
+        return $this->connectionStrings;
+    }
+
+    /**
+     * Reports a failed CloudAMQP discovery without breaking the queue tile.
+     *
+     * @param RequestException $exception The failure.
+     *
+     * @return void
+     */
+    private function reportDiscoveryFailure(RequestException $exception): void
+    {
+        try {
+            $context              = [];
+            $context["reason"]    = $exception->getMessage();
+            $context["exception"] = $exception;
+            $reporter = ($this->reporter ?? new ErrorReporter());
+            $reporter->warning("CloudAMQP instance discovery failed: {reason}", $context, "rabbitmq");
+        } catch (\Throwable $reportFailure) {
+            error_log("CloudAMQP instance discovery failed: ".$exception->getMessage());
+        }
     }
 
     private function getServers()
     {
         $servers = [];
-        foreach ($this->connectionStrings as $connectionString) {
+        foreach ($this->getConnectionStrings() as $connectionString) {
             $url = parse_url($connectionString);
-            $servers[] = [
-                "host" => $url["host"],
-                "port" => isset($url["port"]) ? $url["port"] : 5672,
-                "user" => $url["user"],
-                "password" => $url["pass"],
-                "vhost" => ($url['path'] == '/' || !isset($url['path'])) ? '/' : substr($url['path'], 1)
-            ];
+
+            $vhost = "/";
+            if (isset($url["path"]) === true && $url["path"] !== "/") {
+                $vhost = substr($url["path"], 1);
+            }
+
+            $server             = [];
+            $server["host"]     = $url["host"];
+            $server["port"]     = ($url["port"] ?? self::DEFAULT_PORT);
+            $server["user"]     = rawurldecode(($url["user"] ?? ""));
+            $server["password"] = rawurldecode(($url["pass"] ?? ""));
+            $server["vhost"]    = $vhost;
+
+            $servers[] = $server;
         }
 
         return $servers;
@@ -105,7 +269,8 @@ class RabbitMq
         $safeHost = htmlspecialchars(urlencode($host), ENT_QUOTES, 'UTF-8');
         $safeVhost = htmlspecialchars(urlencode($vhost), ENT_QUOTES, 'UTF-8');
         $safeName = htmlspecialchars(urlencode($name), ENT_QUOTES, 'UTF-8');
-        $purgeBtn = "<button class=\"btn btn-warning btn-sm\" data-action=\"purge\" data-host=\"{$safeHost}\" data-vhost=\"{$safeVhost}\" data-queue=\"{$safeName}\" aria-label=\"Purge {$name}\">Purge</button>";
+        $safeLabel = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+        $purgeBtn = "<button class=\"btn btn-warning btn-sm\" data-action=\"purge\" data-host=\"{$safeHost}\" data-vhost=\"{$safeVhost}\" data-queue=\"{$safeName}\" aria-label=\"Purge {$safeLabel}\">Purge</button>";
 
         // Display only — data-host above keeps the real hostname so purge requests still work.
         $displayHost = str_replace(".lmq.cloudamqp.com", "", $host);
@@ -171,7 +336,7 @@ class RabbitMq
                 $queues[] = ["name" => $name, "messages" => $messages];
             }
         }
-        usort($queues, fn($a, $b) => strcmp($a["name"], $b["name"]));
+        usort($queues, fn ($a, $b) => strcmp($a["name"], $b["name"]));
         return $queues;
     }
 

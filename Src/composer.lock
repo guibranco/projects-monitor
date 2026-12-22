@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5685c892573dcf6bdc32d07f4931c47d",
+    "content-hash": "7c40d85cb40945da365c4d3977620212",
     "packages": [
         {
             "name": "fastvolt/markdown",
@@ -66,16 +66,16 @@
         },
         {
             "name": "guibranco/pancake",
-            "version": "v1.13.6",
+            "version": "v1.13.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guibranco/pancake.git",
-                "reference": "f728e6b1cb78688f6436d80f08832457f020cf32"
+                "reference": "6727827585e62dd92d5a8894a8d0bccd2a4bfbcd"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guibranco/pancake/zipball/f728e6b1cb78688f6436d80f08832457f020cf32",
-                "reference": "f728e6b1cb78688f6436d80f08832457f020cf32",
+                "url": "https://api.github.com/repos/guibranco/pancake/zipball/6727827585e62dd92d5a8894a8d0bccd2a4bfbcd",
+                "reference": "6727827585e62dd92d5a8894a8d0bccd2a4bfbcd",
                 "shasum": ""
             },
             "require": {
@@ -107,9 +107,10 @@
             "description": "The Pancake project, a toolkit for PHP projects",
             "support": {
                 "issues": "https://github.com/guibranco/pancake/issues",
-                "source": "https://github.com/guibranco/pancake/tree/v1.13.6"
+                "source": "https://github.com/guibranco/pancake/tree/v1.13.7"
             },
-            "time": "2026-12-14T03:45:04+00:00"
+            "time": "2026-12-21T03:45:55+00:00",
+            "published-time": "2026-12-21T03:48:53+00:00"
         },
         {
             "name": "paragonie/constant_time_encoding",
@@ -309,7 +310,8 @@
                 "issues": "https://github.com/php-amqplib/php-amqplib/issues",
                 "source": "https://github.com/php-amqplib/php-amqplib/tree/v3.7.4"
             },
-            "time": "2025-11-23T17:00:56+00:00"
+            "time": "2025-11-23T17:00:56+00:00",
+            "published-time": "2025-11-23T17:05:56+00:00"
         },
         {
             "name": "phpseclib/phpseclib",
@@ -467,7 +469,8 @@
                 "issues": "https://github.com/php-fig/container/issues",
                 "source": "https://github.com/php-fig/container/tree/1.1.2"
             },
-            "time": "2021-11-05T16:50:12+00:00"
+            "time": "2021-11-05T16:50:12+00:00",
+            "published-time": "2021-11-05T16:53:52+00:00"
         }
     ],
     "packages-dev": [
